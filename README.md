@@ -11,7 +11,7 @@
   <a href="https://github.com/Joshmax010/wedo-fitness/releases/latest"><img src="https://img.shields.io/github/v/release/Joshmax010/wedo-fitness?style=for-the-badge&color=3D7A45&label=Release" alt="Release"></a>
   <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android-8.0+-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android"></a>
   <a href="https://github.com/Joshmax010/wedo-fitness/actions/workflows/cloud-tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/Joshmax010/wedo-fitness/cloud-tests.yml?style=for-the-badge&label=CI" alt="CI"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MITNC--1.0-red?style=for-the-badge" alt="License"></a>
 </p>
 
 ---
@@ -170,7 +170,7 @@ cd wedo-fitness
 
 ## 📄 开源协议
 
-本项目依据 [MIT License](./LICENSE) 开源。欢迎 Star、Fork、提交 Issue 或发起 Pull Request 共同完善！
+本项目依据 [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) 发布。欢迎 Star、Fork、提交 Issue 或发起 Pull Request 共同完善！
 
 Copyright © 2026 [Joshmax010](https://github.com/Joshmax010)
 
@@ -221,6 +221,6 @@ cd wedo-fitness
 
 ### License
 
-Open-sourced under the [MIT License](./LICENSE).
+Source-available under the [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE).
 
 </details>
