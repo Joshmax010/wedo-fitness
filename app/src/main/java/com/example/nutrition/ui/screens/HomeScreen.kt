@@ -1,8 +1,10 @@
 package com.example.nutrition.ui.screens
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +29,14 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +48,10 @@ import com.example.nutrition.ui.components.BarProgress
 import com.example.nutrition.ui.components.DateNavigationBar
 import com.example.nutrition.ui.components.MealCard
 import com.example.nutrition.ui.components.RingProgress
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.NumericTicker
+import com.example.nutrition.ui.motion.fluidPress
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.CarbsColor
@@ -60,6 +69,7 @@ import java.time.LocalDate
  *
  * 日期栏 + 存储告警 + 空状态/仪表盘 + 环形图 + 宏量/微量营养素 + 四餐卡片 + FAB
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = viewModel(
@@ -78,6 +88,10 @@ fun HomeScreen(
 
     val context = LocalContext.current
     val showMicronutrients = com.example.nutrition.ui.theme.LocalAppearance.current.showMicronutrients
+    val reducedMotion = LocalReducedMotion.current
+    val itemPlacementSpec = MotionTokens.fluidIntOffset(reducedMotion)
+    val itemFadeInSpec = MotionTokens.fade<Float>(200)
+    val itemFadeOutSpec = MotionTokens.fade<Float>(150)
 
     val listState = rememberLazyListState()
     com.example.nutrition.ui.navigation.TrackRootTitleScroll {
@@ -108,8 +122,8 @@ fun HomeScreen(
             contentPadding = com.example.nutrition.ui.navigation.LocalPageContentPadding.current,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item { com.example.nutrition.ui.navigation.PageTitle("总览") }
             uiState.dataError?.let { message ->
@@ -132,33 +146,44 @@ fun HomeScreen(
 
             if (!uiState.hasData && uiState.dataError == null) {
                 // 空状态
-                item {
-                    Spacer(modifier = Modifier.height(60.dp))
-                    EmptyState(onRecord = { onNavigateToRecord(null, uiState.currentDate) })
+                item(key = "empty") {
+                    Box(Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)) {
+                        Column {
+                            Spacer(modifier = Modifier.height(36.dp))
+                            EmptyState(onRecord = { onNavigateToRecord(null, uiState.currentDate) })
+                        }
+                    }
                 }
             } else if (uiState.hasData) {
                 // 热量环形进度卡片
-                item {
+                item(key = "ring") {
                     RingCard(
                         percent = uiState.ringPercent.toFloat(),
                         centerText = uiState.ringCenterText,
                         gapLabel = uiState.ringGapLabel,
                         targetCalories = uiState.targetCalories,
-                        currentCalories = uiState.meals.sumOf { it.calories }
+                        currentCalories = uiState.meals.sumOf { it.calories },
+                        modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
                     )
                 }
 
                 // TDEE 参考（二期新增）
                 if (uiState.tdee != null) {
-                    item {
-                        AutoCalculatedInfo(tdee = uiState.tdee!!)
+                    item(key = "tdee") {
+                        AutoCalculatedInfo(
+                            tdee = uiState.tdee!!,
+                            modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
+                        )
                     }
                 }
 
                 // 宏量营养素卡片
-                item {
-                    DashboardCard(title = "宏量营养素") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item(key = "macros") {
+                    DashboardCard(
+                        title = "宏量营养素",
+                        modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             uiState.macros.forEach { macro ->
                                 val macroColor = when (macro.label) {
                                     "蛋白质" -> ProteinColor
@@ -179,9 +204,12 @@ fun HomeScreen(
                 }
 
                 // 四餐分布卡片
-                item {
-                    DashboardCard(title = "四餐分布") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "meals") {
+                    DashboardCard(
+                        title = "四餐分布",
+                        modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             uiState.meals.forEach { meal ->
                                 MealCard(
                                     mealKey = meal.key,
@@ -199,13 +227,16 @@ fun HomeScreen(
 
                 // 微量营养素网格
                 if (showMicronutrients && uiState.micros.isNotEmpty()) {
-                    item {
-                        DashboardCard(title = "微量营养素") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "micros") {
+                        DashboardCard(
+                            title = "微量营养素",
+                            modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 uiState.micros.chunked(2).forEach { row ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         row.forEach { micro ->
                                             Box(modifier = Modifier.weight(1f)) {
@@ -232,7 +263,7 @@ fun HomeScreen(
 
                 // 底部间距
                 item {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -250,32 +281,38 @@ private fun EmptyState(onRecord: () -> Unit) {
         Icon(
             imageVector = Icons.Outlined.FoodBank,
             contentDescription = null,
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(48.dp),
             tint = TextPlaceholder
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "这一天还没有饮食记录",
-            fontSize = 16.sp,
+            fontSize = 14.sp,
             color = TextPlaceholder
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = "点击下方按钮开始录入第一餐",
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = TextPlaceholder
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        val ctaInteraction = remember { MutableInteractionSource() }
+        val haptic = LocalHapticFeedback.current
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .fluidPress(pressedScale = 0.95f, interactionSource = ctaInteraction)
+                .clip(RoundedCornerShape(10.dp))
                 .background(Primary)
-                .clickable(onClick = onRecord)
-                .padding(horizontal = 36.dp, vertical = 12.dp)
+                .clickable(interactionSource = ctaInteraction, indication = null) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRecord()
+                }
+                .padding(horizontal = 28.dp, vertical = 9.dp)
         ) {
             Text(
                 text = "+ 录入",
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextInverse
             )
@@ -289,9 +326,10 @@ private fun RingCard(
     centerText: String,
     gapLabel: String,
     targetCalories: Double,
-    currentCalories: Int
+    currentCalories: Int,
+    modifier: Modifier = Modifier
 ) {
-    DashboardCard {
+    DashboardCard(modifier = modifier) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
@@ -300,26 +338,28 @@ private fun RingCard(
                 percent = percent,
                 centerText = centerText,
                 subText = "kcal · $gapLabel",
-                size = 212.dp
+                size = 156.dp,
+                strokeWidth = 10.dp
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                RingLabel(value = "${currentCalories} kcal", label = "已摄入 · ${percent.toInt()}%")
-                RingLabel(value = "${targetCalories.toInt()} kcal", label = "每日目标")
+                RingLabel(value = "${currentCalories} kcal", numericValue = currentCalories.toDouble(), label = "已摄入 · ${percent.toInt()}%")
+                RingLabel(value = "${targetCalories.toInt()} kcal", numericValue = targetCalories, label = "每日目标")
             }
         }
     }
 }
 
 @Composable
-private fun RingLabel(value: String, label: String) {
+private fun RingLabel(value: String, numericValue: Double, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
+        NumericTicker(
             text = value,
-            fontSize = 16.sp,
+            numericValue = numericValue,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary
         )
@@ -334,22 +374,23 @@ private fun RingLabel(value: String, label: String) {
 @Composable
 private fun DashboardCard(
     title: String? = null,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             if (title != null) {
                 Text(
                     text = title,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
             content()
@@ -360,17 +401,17 @@ private fun DashboardCard(
 // ==================== 二期：TDEE 参考 ====================
 
 @Composable
-private fun AutoCalculatedInfo(tdee: Double) {
+private fun AutoCalculatedInfo(tdee: Double, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(Primary.copy(alpha = 0.08f))
-            .padding(12.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
             text = "参考 TDEE：${tdee.toInt()} kcal · 基于身体档案估算",
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = Primary
         )
     }

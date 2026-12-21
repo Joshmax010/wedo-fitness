@@ -1,11 +1,33 @@
 package com.example.nutrition.ui.screens
 
 import com.example.nutrition.ui.components.ObserveUiEvents
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.nutrition.ui.components.CompactTextField
 import com.example.nutrition.ui.components.NutritionField
+import androidx.compose.foundation.layout.PaddingValues
+import com.example.nutrition.ui.motion.FluidSegmentedTabs
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.errorShake
+import com.example.nutrition.ui.motion.fluidPress
 import com.example.nutrition.ui.navigation.LocalPageChrome
 import com.example.nutrition.ui.navigation.formRevealModifier
 import android.app.DatePickerDialog
@@ -22,7 +44,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,8 +52,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import com.example.nutrition.ui.theme.nutritionFieldColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,10 +68,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,7 +88,6 @@ import com.example.nutrition.ui.components.DateNavigationBar
 import com.example.nutrition.ui.components.RecordItem
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
-import com.example.nutrition.ui.theme.BgTag
 import com.example.nutrition.ui.theme.Error
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPrimary
@@ -97,6 +115,8 @@ fun RecordScreen(
     com.example.nutrition.ui.navigation.TrackRootTitleScroll { scrollState.value.toFloat() }
     val chrome = LocalPageChrome.current
     var editRequest by remember { mutableIntStateOf(0) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+    val reducedMotion = LocalReducedMotion.current
     SideEffect {
         chrome.editing = uiState.editingId != null
     }
@@ -124,8 +144,14 @@ fun RecordScreen(
         viewModel.initWithMeal(initialMeal, initialDate)
     }
 
-    // 一次性事件（Toast）
-    ObserveUiEvents(viewModel.events, blocked = uiState.deleteConfirm != null || uiState.showNutrientPicker)
+    // 一次性事件（Toast + 校验报错震动）
+    ObserveUiEvents(
+        events = viewModel.events,
+        blocked = uiState.deleteConfirm != null || uiState.showNutrientPicker,
+        onToast = { msg ->
+            if (!msg.startsWith("已")) shakeTrigger++
+        }
+    )
 
     Box(
         modifier = Modifier
@@ -138,7 +164,7 @@ fun RecordScreen(
                 .verticalScroll(scrollState)
                 .padding(com.example.nutrition.ui.navigation.LocalPageContentPadding.current)
         ) {
-            com.example.nutrition.ui.navigation.PageTitle("录入", modifier = Modifier.padding(horizontal = 16.dp))
+            com.example.nutrition.ui.navigation.PageTitle("录入", modifier = Modifier.padding(horizontal = 12.dp))
             uiState.dataError?.let { DataLoadError(it, viewModel::loadData) }
             uiState.templateError?.let { DataLoadError(it, viewModel::loadData) }
             Column {
@@ -168,7 +194,8 @@ fun RecordScreen(
                             ).apply {
                                 datePicker.maxDate = System.currentTimeMillis()
                             }.show()
-                        }
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp)
                     )
 
             }
@@ -198,16 +225,16 @@ fun RecordScreen(
                     onSave = { viewModel.saveRecord() },
                     onCancelEdit = { viewModel.cancelEdit() },
                     onTemplateSelected = { viewModel.applyTemplate(it) },
-                    modifier = formRevealModifier(editRequest)
+                    modifier = formRevealModifier(editRequest).errorShake(shakeTrigger)
                 )
 
                 // ========== 记录列表标题 ==========
                 Text(
                     text = "${uiState.currentDate} ${uiState.currentMeal.displayName}记录",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
 
                 // ========== 记录列表 ==========
@@ -215,19 +242,21 @@ fun RecordScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp),
+                            .padding(vertical = 18.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = if (uiState.isLoadingRecords) "正在读取记录…" else "暂无记录，开始录入第一餐吧",
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = TextPlaceholder
                         )
                     }
                 } else {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .animateContentSize(MotionTokens.fluidIntSize(reducedMotion)),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         uiState.recordList.forEach { record ->
                             key(record.id) {
@@ -240,7 +269,7 @@ fun RecordScreen(
                             }
                         }
                         // 底部留白
-                        Box(modifier = Modifier.height(24.dp))
+                        Box(modifier = Modifier.height(12.dp))
                     }
                 }
             }
@@ -286,35 +315,13 @@ private fun MealTabs(
     currentMeal: MealKey,
     onMealSelected: (MealKey) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(BgTag)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        MealKey.entries.forEach { meal ->
-            val isSelected = meal == currentMeal
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isSelected) BgCard else Color.Transparent)
-                    .clickable { onMealSelected(meal) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = meal.displayName,
-                    fontSize = 14.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) TextPrimary else TextSecondary
-                )
-            }
-        }
-    }
+    FluidSegmentedTabs(
+        items = MealKey.entries,
+        selected = currentMeal,
+        onSelect = onMealSelected,
+        label = { it.displayName },
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+    )
 }
 
 // ==================== 表单卡片 ====================
@@ -346,37 +353,80 @@ private fun FormCard(
     onTemplateSelected: (FoodTemplate) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val isEditing = editingId != null
+    val borderColor by animateColorAsState(
+        targetValue = if (isEditing) Primary.copy(alpha = 0.45f) else Color.Transparent,
+        animationSpec = MotionTokens.colorSpec(200),
+        label = "formEditBorder"
+    )
+
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
+        border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .animateContentSize(MotionTokens.fluidIntSize(reducedMotion))
+        ) {
             // 标题
-            Text(
-                text = if (editingId != null) "编辑记录" else "新增记录",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            // 食物名称（带模板自动补全）
-            Column {
-                NutritionField(
-                    label = "食物名称",
-                    value = foodName,
-                    placeholder = "选填，如 燕麦牛奶",
-                    onValueChange = onNameInput
+            AnimatedContent(
+                targetState = isEditing,
+                transitionSpec = { fadeIn(MotionTokens.fade(150)) togetherWith fadeOut(MotionTokens.fade(120)) },
+                label = "formModeTitle"
+            ) { editing ->
+                Text(
+                    text = if (editing) "编辑记录" else "新增记录",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (editing) Primary else TextPrimary,
+                    modifier = Modifier.padding(bottom = 6.dp)
                 )
-                if (templateSuggestions.isNotEmpty()) {
+            }
+
+            // 第一行：食物名称 + 克重（带模板自动补全）
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NutritionField(
+                        label = "食物名称",
+                        value = foodName,
+                        placeholder = "如 燕麦牛奶",
+                        keyboardType = KeyboardType.Text,
+                        onValueChange = onNameInput,
+                        modifier = Modifier.weight(1.85f)
+                    )
+                    NutritionField(
+                        label = "克重",
+                        unit = "g",
+                        value = weight,
+                        placeholder = "100",
+                        keyboardType = KeyboardType.Decimal,
+                        onValueChange = onWeightInput,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                AnimatedVisibility(
+                    visible = templateSuggestions.isNotEmpty(),
+                    enter = if (reducedMotion) fadeIn(MotionTokens.reducedTween())
+                    else expandVertically(MotionTokens.fluidIntSize()) + fadeIn(MotionTokens.fade(160)),
+                    exit = if (reducedMotion) fadeOut(MotionTokens.reducedTween())
+                    else shrinkVertically(MotionTokens.snappy()) + fadeOut(MotionTokens.fade(120))
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, top = 4.dp, bottom = 4.dp)
+                            .padding(top = 2.dp, bottom = 2.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(BgMain)
                     ) {
@@ -384,14 +434,17 @@ private fun FormCard(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onTemplateSelected(template) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onTemplateSelected(template)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = template.name,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.sp,
                                     color = TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -399,7 +452,7 @@ private fun FormCard(
                                 )
                                 Text(
                                     text = "${template.calories.toInt()} kcal/100g",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     color = TextSecondary
                                 )
                             }
@@ -408,17 +461,7 @@ private fun FormCard(
                 }
             }
 
-            // 克重（默认 100g）
-            NutritionField(
-                label = "克重",
-                unit = "g",
-                value = weight,
-                placeholder = "100",
-                keyboardType = KeyboardType.Decimal,
-                onValueChange = onWeightInput
-            )
-
-            // 热量：kcal 与 kJ 并列输入
+            // 第二行：热量 kcal 与 kJ 并列输入
             DualUnitRow(
                 label = "热量",
                 valueA = calories,
@@ -432,13 +475,8 @@ private fun FormCard(
                 onValueBChange = onKiloJoulesInput
             )
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                thickness = 0.5.dp
-            )
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // 蛋白质
+            // 第三行：三大宏量营养素同行并列
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NutritionField(
                     label = "蛋白质",
                     unit = "g",
@@ -448,8 +486,6 @@ private fun FormCard(
                     onValueChange = onProteinInput,
                     modifier = Modifier.weight(1f)
                 )
-
-                // 脂肪
                 NutritionField(
                     label = "脂肪",
                     unit = "g",
@@ -459,32 +495,30 @@ private fun FormCard(
                     onValueChange = onFatInput,
                     modifier = Modifier.weight(1f)
                 )
-
+                NutritionField(
+                    label = "碳水",
+                    unit = "g",
+                    value = carbs,
+                    placeholder = "选填",
+                    keyboardType = KeyboardType.Decimal,
+                    onValueChange = onCarbsInput,
+                    modifier = Modifier.weight(1f)
+                )
             }
-
-            // 碳水
-            NutritionField(
-                label = "碳水",
-                unit = "g",
-                value = carbs,
-                placeholder = "选填",
-                keyboardType = KeyboardType.Decimal,
-                onValueChange = onCarbsInput
-            )
 
             if (com.example.nutrition.ui.theme.LocalAppearance.current.showMicronutrients) {
                 HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp),
                     thickness = 0.5.dp
                 )
 
                 // 微量营养素标题
                 Text(
                     text = "微量营养素（选填）",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = TextSecondary,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
 
                 // 微量营养素输入行
@@ -502,12 +536,12 @@ private fun FormCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onTogglePicker)
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "+ 添加营养素",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = Primary,
                         fontWeight = FontWeight.Medium
                     )
@@ -518,31 +552,57 @@ private fun FormCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (editingId != null) {
+                AnimatedVisibility(
+                    visible = isEditing,
+                    enter = if (reducedMotion) fadeIn(MotionTokens.reducedTween())
+                    else expandHorizontally(MotionTokens.fluidIntSize()) + fadeIn(MotionTokens.fade(150)),
+                    exit = if (reducedMotion) fadeOut(MotionTokens.reducedTween())
+                    else shrinkHorizontally(MotionTokens.snappy()) + fadeOut(MotionTokens.fade(120)),
+                    modifier = if (isEditing) Modifier.weight(1f) else Modifier
+                ) {
+                    val cancelInteraction = remember { MutableInteractionSource() }
                     OutlinedButton(
-                        onClick = onCancelEdit,
-                        modifier = Modifier.weight(1f),
+                        onClick = { focusManager.clearFocus(); onCancelEdit() },
+                        interactionSource = cancelInteraction,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                            .fluidPress(pressedScale = 0.96f, interactionSource = cancelInteraction),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("取消编辑", color = TextSecondary)
+                        Text("取消编辑", color = TextSecondary, fontSize = 13.sp, maxLines = 1)
                     }
                 }
 
+                val saveInteraction = remember { MutableInteractionSource() }
                 Button(
-                    onClick = onSave,
-                    modifier = Modifier.weight(1f),
+                    onClick = { focusManager.clearFocus(); onSave() },
+                    interactionSource = saveInteraction,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Primary
                     )
                 ) {
-                    Text(
-                        text = if (editingId != null) "更新" else "保存",
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    AnimatedContent(
+                        targetState = isEditing,
+                        transitionSpec = { fadeIn(MotionTokens.fade(140)) togetherWith fadeOut(MotionTokens.fade(100)) },
+                        label = "saveBtnLabel"
+                    ) { editing ->
+                        Text(
+                            text = if (editing) "更新" else "保存",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -564,7 +624,7 @@ private fun DualUnitRow(
     onValueAChange: (String) -> Unit,
     onValueBChange: (String) -> Unit
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NutritionField(label, unitA, valueA, onValueAChange, required, placeholderA, modifier = Modifier.weight(1f))
         NutritionField(label, unitB, valueB, onValueBChange, required, placeholderB, modifier = Modifier.weight(1f))
     }
@@ -582,7 +642,7 @@ private fun MicroFormRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -593,13 +653,13 @@ private fun MicroFormRow(
         ) {
             Text(
                 text = micro.name,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 color = TextPrimary,
                 fontWeight = FontWeight.Medium
             )
             Text(
                 text = " ${micro.unit}",
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = TextPlaceholder
             )
         }
@@ -610,23 +670,18 @@ private fun MicroFormRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            OutlinedTextField(
+            CompactTextField(
                 value = micro.value,
                 onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                placeholder = {
-                    Text("数值", fontSize = 13.sp, color = TextPlaceholder)
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                textStyle = TextStyle(fontSize = 14.sp),
-                colors = nutritionFieldColors(),
-                shape = RoundedCornerShape(8.dp)
+                placeholder = "数值",
+                keyboardType = KeyboardType.Decimal,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.weight(1f)
             )
 
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(role = Role.Button, onClick = onDelete)
                     .semantics { contentDescription = "删除${micro.name}" },
@@ -634,7 +689,7 @@ private fun MicroFormRow(
             ) {
                 Text(
                     text = "×",
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = Error
                 )

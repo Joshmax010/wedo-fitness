@@ -3,10 +3,12 @@ package com.example.nutrition.ui.components
 import android.content.Intent
 import android.widget.Toast
 import androidx.core.net.toUri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,9 +47,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.fluidPress
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -85,49 +92,55 @@ fun WeDoBrandBadge(
     val bounceScale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
 
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .scale(bounceScale.value)
+            .heightIn(min = 38.dp)
+            .graphicsLayer {
+                scaleX = bounceScale.value
+                scaleY = bounceScale.value
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = {
-                    scope.launch {
-                        bounceScale.animateTo(0.86f, animationSpec = tween(60))
-                        bounceScale.animateTo(
-                            1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessLow
-                            )
-                        )
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (!reducedMotion) {
+                        scope.launch {
+                            bounceScale.animateTo(0.88f, animationSpec = MotionTokens.snappy())
+                            bounceScale.animateTo(1f, animationSpec = MotionTokens.tactile())
+                        }
                     }
                     onClick()
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
             .semantics { contentDescription = "打开 WeDo 品牌与版本详情" },
         contentAlignment = Alignment.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(contentAlignment = Alignment.TopEnd) {
                 Image(
                     painter = painterResource(R.drawable.ic_brand_emblem),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
                 )
-                if (updateAvailable) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = updateAvailable,
+                    enter = scaleIn(MotionTokens.tactile(reducedMotion)) + fadeIn(MotionTokens.fade(150)),
+                    exit = scaleOut(MotionTokens.snappy(reducedMotion)) + fadeOut(MotionTokens.fade(120))
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF4CAF50))
                             .border(1.dp, BgMain, CircleShape)
@@ -136,7 +149,7 @@ fun WeDoBrandBadge(
             }
             Text(
                 text = "WeDo",
-                style = MaterialTheme.typography.headlineSmall,
+                fontSize = 17.sp,
                 color = Primary,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.3).sp
@@ -170,60 +183,60 @@ fun BrandBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 36.dp),
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // 完整 Brand Logo
             Image(
                 painter = painterResource(R.drawable.ic_brand_logo_full),
                 contentDescription = "WeDo Brand Logo",
                 modifier = Modifier
-                    .size(120.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(18.dp))
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = "WeDo",
-                fontSize = 24.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = "本地优先 · 极简纯净 · 营养与身体管理",
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 color = TextSecondary,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = TextPlaceholder
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // 更新状态卡片
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = BgCard),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(12.dp)
                 ) {
                     if (updateManager.updateAvailable && updateManager.latestInfo != null) {
                         val latest = updateManager.latestInfo!!
@@ -344,10 +357,15 @@ fun BrandBottomSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             // GitHub 社区卡片
+            val githubCardInteraction = remember { MutableInteractionSource() }
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
+                    .fluidPress(pressedScale = 0.98f, interactionSource = githubCardInteraction)
+                    .clickable(
+                        interactionSource = githubCardInteraction,
+                        indication = null
+                    ) {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/Joshmax010/wedo-fitness".toUri()))
                         } catch (_: Exception) {

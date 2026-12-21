@@ -2,8 +2,11 @@ package com.example.nutrition.ui.components
 
 import com.example.nutrition.domain.usecase.UnitConverter
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,17 +28,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nutrition.domain.constants.NutrientConstants
-import com.example.nutrition.domain.model.MealMicro
 import com.example.nutrition.domain.model.MealRecord
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.fluidPress
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.Error
@@ -44,7 +53,6 @@ import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextInverse
 import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
-import com.example.nutrition.ui.theme.TextPlaceholder
 
 /**
  * 记录条目组件 —— 对应小程序 record-item 组件
@@ -66,7 +74,9 @@ fun RecordItem(
     onEdit: (String) -> Unit = {},
     onDelete: (String) -> Unit = {}
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(12.dp)
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) {
@@ -79,6 +89,22 @@ fun RecordItem(
         positionalThreshold = { totalDistance -> totalDistance * 0.35f }
     )
 
+    val willDelete = dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
+    LaunchedEffect(willDelete) {
+        if (willDelete) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    val deleteBgColor by animateColorAsState(
+        targetValue = if (willDelete) Error else Error.copy(alpha = 0.72f),
+        animationSpec = MotionTokens.colorSpec(140),
+        label = "swipeDeleteBg"
+    )
+    val iconPopScale by animateFloatAsState(
+        targetValue = if (willDelete && !reducedMotion) 1.22f else 0.92f,
+        animationSpec = MotionTokens.tactile(reducedMotion),
+        label = "swipeTrashScale"
+    )
+
     // 当外部状态显示未被删除（比如取消了确认）时，如果当前处于 dismissed 状态，则重置
     LaunchedEffect(isDismissed) {
         if (!isDismissed && dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
@@ -89,12 +115,12 @@ fun RecordItem(
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {
-            // 红色删除背景
+            // 红色删除背景 + 阈值触达弹出反馈
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(cardShape)
-                    .background(if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) Error else BgCard),
+                    .background(if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) deleteBgColor else BgCard),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) Row(
@@ -105,7 +131,11 @@ fun RecordItem(
                     Icon(
                         imageVector = Icons.Filled.Delete,
                         contentDescription = "删除",
-                        tint = TextInverse
+                        tint = TextInverse,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = iconPopScale
+                            scaleY = iconPopScale
+                        }
                     )
                     Text(
                         text = "删除",
@@ -120,15 +150,17 @@ fun RecordItem(
         modifier = modifier.clip(cardShape)
     ) {
         // 卡片内容
+        val cardInteraction = remember { MutableInteractionSource() }
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onEdit(record.id) },
+                .fluidPress(pressedScale = 0.985f, interactionSource = cardInteraction)
+                .clickable(interactionSource = cardInteraction, indication = null) { onEdit(record.id) },
             shape = cardShape,
             colors = CardDefaults.cardColors(containerColor = BgCard),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Box(modifier = Modifier.padding(12.dp)) {
+            Box(modifier = Modifier.padding(10.dp)) {
                 RecordItemContent(record = record)
             }
         }
@@ -150,7 +182,7 @@ private fun RecordItemContent(record: MealRecord) {
         ) {
             Text(
                 text = record.name.ifEmpty { "未命名" },
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 maxLines = 1,
@@ -160,7 +192,7 @@ private fun RecordItemContent(record: MealRecord) {
             val weightText = if (record.weightGrams == 100.0) "" else "${UnitConverter.formatNutrient(record.weightGrams)}g · "
             Text(
                 text = "${weightText}${record.calories.toInt()} kcal",
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = Primary
             )
@@ -175,7 +207,7 @@ private fun RecordItemContent(record: MealRecord) {
 
         if (macroTags.isNotEmpty()) {
             FlowRow(
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -196,7 +228,7 @@ private fun RecordItemContent(record: MealRecord) {
 
             if (displayMicros.isNotEmpty()) {
                 FlowRow(
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -225,7 +257,7 @@ private fun NutrientTag(text: String, isMicro: Boolean) {
     ) {
         Text(
             text = text,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             color = textColor
         )
     }

@@ -96,7 +96,7 @@ val LocalPageChrome = staticCompositionLocalOf<PageChrome> { error("Page require
 val LocalPageContentPadding = staticCompositionLocalOf { PaddingValues() }
 val LocalRootPage = staticCompositionLocalOf { false }
 // Initial page spacing and fixed toolbar clearance serve different purposes.
-val LocalPageTopBarHeight = staticCompositionLocalOf { 48.dp }
+val LocalPageTopBarHeight = staticCompositionLocalOf { 40.dp }
 
 @Composable
 fun TrackRootTitleScroll(scrollOffset: () -> Float) {
@@ -126,8 +126,8 @@ fun PageTitle(
                 chrome.collapsed = bounds.bottom <= chrome.topBarBottom
                 if (bounds.top >= chrome.topBarBottom) chrome.visible = true
             }
-        }.padding(top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        }.padding(top = 2.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (rootPage) {
             // MainScreen draws a single title that stays left-aligned while shrinking.
@@ -151,7 +151,7 @@ fun PageTitle(
 fun formRevealModifier(request: Int): Modifier {
     val requester = remember { BringIntoViewRequester() }
     val density = LocalDensity.current
-    val headingHeight = with(density) { 120.dp.toPx() }
+    val headingHeight = with(density) { 96.dp.toPx() }
     val topInset = with(density) { LocalPageTopBarHeight.current.toPx() }
     LaunchedEffect(request, topInset) {
         if (request > 0) {

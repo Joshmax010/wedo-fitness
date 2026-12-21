@@ -1,8 +1,10 @@
 package com.example.nutrition.ui.components
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,13 +25,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nutrition.domain.model.MealKey
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.NumericTicker
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPlaceholder
@@ -58,24 +64,20 @@ fun MealCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
 
-    // 点击缩放动画
+    // 可打断物理按压缩放（GPU Transform）
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed && !reducedMotion) 0.97f else 1f,
+        animationSpec = if (isPressed) MotionTokens.snappy(reducedMotion) else MotionTokens.tactile(reducedMotion),
         label = "mealCardScale"
     )
 
     // 图标缩放动画
     val iconScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed && !reducedMotion) 0.90f else 1f,
+        animationSpec = if (isPressed) MotionTokens.snappy(reducedMotion) else MotionTokens.tactile(reducedMotion),
         label = "iconScale"
     )
 
@@ -97,40 +99,43 @@ fun MealCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 0.dp,
-                shape = RoundedCornerShape(8.dp)
-            )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(8.dp))
             .background(BgCard)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
             ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick(mealKey)
             }
-            .scale(scale)
-            .padding(12.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 左侧：图标 + 信息
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 餐次 emoji 图标
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .scale(iconScale)
+                    .size(30.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
                     .clip(CircleShape)
                     .background(iconBgColor),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = mealKey.emoji,
-                    fontSize = 18.sp
+                    fontSize = 15.sp
                 )
             }
 
@@ -138,7 +143,7 @@ fun MealCard(
             Column {
                 Text(
                     text = mealKey.displayName,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary
                 )
@@ -151,37 +156,44 @@ fun MealCard(
         }
 
         // 右侧：热量 + 占比
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            if (calories > 0) {
-                Text(
-                    text = "$calories",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Primary
-                )
-                Text(
-                    text = "kcal",
-                    fontSize = 10.sp,
-                    color = TextPlaceholder,
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-                if (percent > 0) {
+        AnimatedContent(
+            targetState = calories > 0,
+            transitionSpec = { fadeIn(MotionTokens.fade(150)) togetherWith fadeOut(MotionTokens.fade(120)) },
+            label = "mealCaloriesState"
+        ) { hasCalories ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                if (hasCalories) {
+                    NumericTicker(
+                        text = "$calories",
+                        numericValue = calories.toDouble(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Primary
+                    )
                     Text(
-                        text = "${percent}%",
+                        text = "kcal",
                         fontSize = 10.sp,
                         color = TextPlaceholder,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                    if (percent > 0) {
+                        Text(
+                            text = "${percent}%",
+                            fontSize = 10.sp,
+                            color = TextPlaceholder,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "-",
+                        fontSize = 14.sp,
+                        color = TextPlaceholder
                     )
                 }
-            } else {
-                Text(
-                    text = "-",
-                    fontSize = 14.sp,
-                    color = TextPlaceholder
-                )
             }
         }
     }

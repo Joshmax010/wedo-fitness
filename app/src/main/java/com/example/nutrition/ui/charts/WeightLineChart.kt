@@ -4,22 +4,23 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nutrition.domain.model.BodyRecord
 import com.example.nutrition.ui.theme.Primary
-import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
 import java.util.Locale
 import kotlin.math.max
@@ -39,29 +40,49 @@ fun WeightLineChart(
     val textPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
+    val density = LocalDensity.current
+    val leftPadPx = with(density) { 40.dp.toPx() }
+    val rightPadPx = with(density) { 16.dp.toPx() }
+    val plotInsetPx = with(density) { 12.dp.toPx() }
+    val reveal = rememberChartRevealProgress(records)
+    var activeIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(records) { activeIndex = null }
+    val activeRecord = activeIndex?.let { records.getOrNull(it) }
+
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "体重趋势（kg）",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary,
-            modifier = Modifier.padding(bottom = 8.dp)
+        ChartHeaderRow(
+            title = "体重趋势（kg）",
+            activeReadout = activeRecord?.let {
+                val dateLabel = if (it.dateStr.length >= 5) it.dateStr.substring(5) else it.dateStr
+                String.format(Locale.US, "%s · %.1f kg", dateLabel, it.weightKg)
+            },
+            accentColor = lineColor
         )
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(156.dp)
+                .chartScrubGestures(
+                    count = records.size,
+                    leftPadPx = leftPadPx + plotInsetPx,
+                    rightPadPx = rightPadPx + plotInsetPx,
+                    isGroupedBars = false,
+                    currentIndex = activeIndex,
+                    onIndexChanged = { activeIndex = it }
+                )
         ) {
             if (records.size < 2) return@Canvas
 
-            val leftPad = 40.dp.toPx()
-            val rightPad = 16.dp.toPx()
-            val topPad = 16.dp.toPx()
-            val bottomPad = 28.dp.toPx()
+            val leftPad = leftPadPx
+            val rightPad = rightPadPx
+            val plotLeft = leftPad + plotInsetPx
+            val plotW = (size.width - leftPad - rightPad - plotInsetPx * 2f).coerceAtLeast(1f)
+            val topPad = 12.dp.toPx()
+            val bottomPad = 22.dp.toPx()
 
-            val chartW = size.width - leftPad - rightPad
             val chartH = size.height - topPad - bottomPad
+            val baselineY = topPad + chartH
 
             val weights = records.map { it.weightKg }
             val minWeight = weights.minOrNull() ?: 0.0
@@ -93,11 +114,12 @@ fun WeightLineChart(
                 )
             }
 
-            val xStep = chartW / (records.size - 1)
+            val xStep = plotW / (records.size - 1)
             val dataPoints = records.mapIndexed { index, record ->
-                val x = leftPad + xStep * index
+                val x = plotLeft + xStep * index
                 val ratio = (record.weightKg - lower) / range
-                val y = topPad + chartH - (chartH * ratio).toFloat()
+                val rawY = topPad + chartH - (chartH * ratio).toFloat()
+                val y = baselineY - (baselineY - rawY) * reveal
                 Offset(x, y) to record
             }
 
@@ -131,9 +153,18 @@ fun WeightLineChart(
                 )
             }
 
-            dataPoints.forEach { (point, record) ->
-                drawCircle(color = lineColor, radius = 3.dp.toPx(), center = point)
-                drawCircle(color = pointColor, radius = 1.5.dp.toPx(), center = point)
+            val selected = activeIndex
+            if (selected != null && selected in dataPoints.indices) {
+                drawScrubGuideLine(dataPoints[selected].first.x, topPad, baselineY, lineColor)
+            }
+
+            dataPoints.forEachIndexed { index, (point, record) ->
+                val isSelected = selected == index
+                if (isSelected) {
+                    drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = point)
+                }
+                drawCircle(color = lineColor, radius = (if (isSelected) 4.5f else 3f).dp.toPx(), center = point)
+                drawCircle(color = pointColor, radius = (if (isSelected) 2f else 1.5f).dp.toPx(), center = point)
 
                 val dateLabel = if (record.dateStr.length >= 5) record.dateStr.substring(5) else record.dateStr
                 drawContext.canvas.nativeCanvas.apply {

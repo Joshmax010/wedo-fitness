@@ -4,25 +4,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nutrition.ui.theme.Primary
-import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
-import com.example.nutrition.ui.theme.TextPlaceholder
 import com.example.nutrition.ui.theme.Warning
 import com.example.nutrition.viewmodel.WeeklyViewModel
 
@@ -45,29 +44,46 @@ fun CaloriesLineChart(
     val textPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
+    val density = LocalDensity.current
+    val leftPadPx = with(density) { 40.dp.toPx() }
+    val rightPadPx = with(density) { 16.dp.toPx() }
+    val plotInsetPx = with(density) { 12.dp.toPx() }
+    val reveal = rememberChartRevealProgress(points)
+    var activeIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(points) { activeIndex = null }
+    val activePoint = activeIndex?.let { points.getOrNull(it) }
+
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "每日热量摄入",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary,
-            modifier = Modifier.padding(bottom = 8.dp)
+        ChartHeaderRow(
+            title = "每日热量摄入",
+            activeReadout = activePoint?.let { "${it.label} · ${it.calories} kcal" },
+            accentColor = lineColor
         )
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(156.dp)
+                .chartScrubGestures(
+                    count = points.size,
+                    leftPadPx = leftPadPx + plotInsetPx,
+                    rightPadPx = rightPadPx + plotInsetPx,
+                    isGroupedBars = false,
+                    currentIndex = activeIndex,
+                    onIndexChanged = { activeIndex = it }
+                )
         ) {
             if (points.isEmpty()) return@Canvas
 
-            val leftPad = 40.dp.toPx()
-            val rightPad = 16.dp.toPx()
-            val topPad = 16.dp.toPx()
-            val bottomPad = 28.dp.toPx()
+            val leftPad = leftPadPx
+            val rightPad = rightPadPx
+            val plotLeft = leftPad + plotInsetPx
+            val plotW = (size.width - leftPad - rightPad - plotInsetPx * 2f).coerceAtLeast(1f)
+            val topPad = 12.dp.toPx()
+            val bottomPad = 22.dp.toPx()
 
-            val chartW = size.width - leftPad - rightPad
             val chartH = size.height - topPad - bottomPad
+            val baselineY = topPad + chartH
 
             val maxCal = maxOf(
                 points.maxOf { it.calories },
@@ -126,11 +142,12 @@ fun CaloriesLineChart(
                 )
             }
 
-            // X 轴数据点坐标
-            val xStep = if (points.size > 1) chartW / (points.size - 1) else chartW
+            // X 轴数据点坐标（带弹簧揭幕插值，左右留白避免首尾数值与 Y 轴刻度重叠）
+            val xStep = if (points.size > 1) plotW / (points.size - 1) else plotW
             val dataPoints = points.mapIndexed { index, point ->
-                val x = leftPad + xStep * index
-                val y = topPad + chartH - (point.calories * yScale).toFloat()
+                val x = plotLeft + xStep * index
+                val rawY = topPad + chartH - (point.calories * yScale).toFloat()
+                val y = baselineY - (baselineY - rawY) * reveal
                 Offset(x, y)
             }
 
@@ -170,17 +187,30 @@ fun CaloriesLineChart(
                 )
             }
 
-            // 数据点圆点 + X 轴标签
+            // 数据点圆点 + X 轴标签 + 手势跟手高亮
+            val selected = activeIndex
+            if (selected != null && selected in dataPoints.indices) {
+                drawScrubGuideLine(dataPoints[selected].x, topPad, baselineY, lineColor)
+            }
+
             dataPoints.forEachIndexed { index, point ->
+                val isSelected = selected == index
+                if (isSelected) {
+                    drawCircle(
+                        color = lineColor.copy(alpha = 0.22f),
+                        radius = 8.dp.toPx(),
+                        center = point
+                    )
+                }
                 // 圆点
                 drawCircle(
                     color = lineColor,
-                    radius = 3.dp.toPx(),
+                    radius = (if (isSelected) 4.5f else 3f).dp.toPx(),
                     center = point
                 )
                 drawCircle(
                     color = pointColor,
-                    radius = 1.5.dp.toPx(),
+                    radius = (if (isSelected) 2f else 1.5f).dp.toPx(),
                     center = point
                 )
 

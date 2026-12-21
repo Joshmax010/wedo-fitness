@@ -3,13 +3,22 @@ package com.example.nutrition.ui
 import com.example.nutrition.ui.components.FeedbackOverlay
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,11 +26,12 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
@@ -45,10 +54,13 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -96,16 +108,18 @@ fun MainScreen() {
         }
     }
     val showChrome = chrome.visible || chrome.editing || keyboardOpen || chrome.notice != null
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
     val bottomBarVisibility by animateFloatAsState(
         targetValue = if (showChrome) 1f else 0f,
-        animationSpec = tween(180), label = "bottomBarVisibility"
+        animationSpec = MotionTokens.fluid(reducedMotion), label = "bottomBarVisibility"
     )
-    val topBarHeight = maxOf(48.dp, with(density) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() } + 8.dp)
+    val topBarHeight = maxOf(40.dp, with(density) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() } + 6.dp)
     val topBarColor = BgMain
-    val expandedTitleOffset = with(density) { 8.dp.toPx() }
+    val expandedTitleOffset = with(density) { 4.dp.toPx() }
     val pagePadding = PaddingValues(
-        top = 8.dp,
-        bottom = if (rootPage != null && !keyboardOpen) 96.dp else 16.dp
+        top = 4.dp,
+        bottom = if (rootPage != null && !keyboardOpen) 68.dp else 12.dp
     )
     CompositionLocalProvider(
         LocalPageChrome provides chrome,
@@ -131,7 +145,7 @@ fun MainScreen() {
                     }
                 ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(topBarHeight).padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth().height(topBarHeight).padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -142,7 +156,7 @@ fun MainScreen() {
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).semantics { heading() }.graphicsLayer {
                                     val fraction = chrome.titleCollapseFraction
-                                    val scale = 1f - fraction * (1f - 20f / 32f)
+                                    val scale = 1f - fraction * (1f - 18f / 24f)
                                     scaleX = scale
                                     scaleY = scale
                                     transformOrigin = TransformOrigin(0f, 0.5f)
@@ -157,38 +171,86 @@ fun MainScreen() {
                             }
                         }
                 }
-                // Secondary settings pages use their back button and never reserve a tab-bar area.
+                // 紧凑型 56dp 底部导航栏（自定义 selectableGroup Row 避免 M3 NavigationBarItem 裁切）
                 if (rootPage != null && !keyboardOpen) {
-                    NavigationBar(
-                        containerColor = BgMain.copy(alpha = 0.94f), tonalElevation = 0.dp,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
-                            translationY = (1f - bottomBarVisibility) * size.height
-                            alpha = bottomBarVisibility
-                        }
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                translationY = (1f - bottomBarVisibility) * size.height
+                                alpha = bottomBarVisibility
+                            }
+                            .background(BgMain.copy(alpha = 0.95f))
                     ) {
-                        NavigationItem.entries.forEach { item ->
-                            val selected = rootPage == item
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (!selected) {
-                                        navController.navigate(item.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                    chrome.visible = true
-                                },
-                                icon = { Icon(if (selected) item.selectedIcon else item.unselectedIcon, contentDescription = item.displayName) },
-                                label = { Text(item.displayName, maxLines = 1, softWrap = false) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = TabSelected, selectedTextColor = TabSelected,
-                                    unselectedIconColor = TabUnselected, unselectedTextColor = TabUnselected,
-                                    indicatorColor = Color.Transparent
+                        HorizontalDivider(thickness = 0.5.dp, color = Divider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .selectableGroup(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NavigationItem.entries.forEach { item ->
+                                val selected = rootPage == item
+                                val iconScale by animateFloatAsState(
+                                    targetValue = if (selected && !reducedMotion) 1.12f else 1f,
+                                    animationSpec = MotionTokens.tactile(reducedMotion),
+                                    label = "navIconScale"
                                 )
-                            )
+                                val itemColor by animateColorAsState(
+                                    targetValue = if (selected) TabSelected else TabUnselected,
+                                    animationSpec = MotionTokens.colorSpec(160),
+                                    label = "navItemColor"
+                                )
+                                val interactionSource = remember { MutableInteractionSource() }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .selectable(
+                                            selected = selected,
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            role = Role.Tab,
+                                            onClick = {
+                                                if (!selected) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    navController.navigate(item.route) {
+                                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
+                                                }
+                                                chrome.visible = true
+                                            }
+                                        ),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.displayName,
+                                        tint = itemColor,
+                                        modifier = Modifier
+                                            .size(21.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                    )
+                                    Text(
+                                        text = item.displayName,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        color = itemColor,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

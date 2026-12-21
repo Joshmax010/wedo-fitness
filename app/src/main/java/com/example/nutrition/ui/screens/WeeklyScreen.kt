@@ -4,11 +4,20 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
@@ -33,14 +42,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +64,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nutrition.NutritionApp
 import com.example.nutrition.ui.charts.CaloriesLineChart
 import com.example.nutrition.ui.charts.NutrientBarChart
+import com.example.nutrition.ui.motion.DirectionalSlideText
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.NumericTicker
+import com.example.nutrition.ui.motion.fluidPress
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.Error
@@ -92,58 +113,67 @@ fun WeeklyScreen(
                 .verticalScroll(scrollState)
                 .padding(com.example.nutrition.ui.navigation.LocalPageContentPadding.current)
         ) {
-            com.example.nutrition.ui.navigation.PageTitle("周报", modifier = Modifier.padding(horizontal = 16.dp))
+            com.example.nutrition.ui.navigation.PageTitle("周报", modifier = Modifier.padding(horizontal = 12.dp))
             uiState.dataError?.let { DataLoadError(it, viewModel::loadData) }
             // ========== 周切换栏 ==========
+            var weekDirection by remember { mutableIntStateOf(1) }
             WeekBar(
                 weekRange = uiState.weekRange,
+                directionHint = weekDirection,
                 canGoNext = uiState.canGoNext,
-                onPrev = { viewModel.prevWeek() },
-                onNext = { viewModel.nextWeek() }
+                onPrev = { weekDirection = -1; viewModel.prevWeek() },
+                onNext = { weekDirection = 1; viewModel.nextWeek() }
             )
 
-            if (!uiState.hasData) {
-                // ========== 空状态 ==========
-                if (uiState.dataError == null) EmptyState()
-            } else {
-                val appearance = com.example.nutrition.ui.theme.LocalAppearance.current
-                // ========== 周报摘要 ==========
-                uiState.summary?.let { summary ->
-                    SummaryCard(
-                        summary = summary,
-                        nutrientRates = uiState.nutrientRates,
-                        onCopyReport = {
-                            val text = viewModel.getReportText(includeMicros = appearance.showMicronutrients)
-                            val copied = copyToClipboard(context, text)
-                            Toast.makeText(
-                                context,
-                                if (copied) "周报已复制" else "复制失败",
-                                Toast.LENGTH_SHORT
-                            ).show()
+            AnimatedContent(
+                targetState = uiState.hasData,
+                transitionSpec = { fadeIn(MotionTokens.fade(200)) togetherWith fadeOut(MotionTokens.fade(150)) },
+                label = "weeklyDataTransition"
+            ) { hasData ->
+                if (!hasData) {
+                    if (uiState.dataError == null) EmptyState()
+                } else {
+                    val appearance = com.example.nutrition.ui.theme.LocalAppearance.current
+                    Column {
+                        // ========== 周报摘要 ==========
+                        uiState.summary?.let { summary ->
+                            SummaryCard(
+                                summary = summary,
+                                nutrientRates = uiState.nutrientRates,
+                                onCopyReport = {
+                                    val text = viewModel.getReportText(includeMicros = appearance.showMicronutrients)
+                                    val copied = copyToClipboard(context, text)
+                                    Toast.makeText(
+                                        context,
+                                        if (copied) "周报已复制" else "复制失败",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
                         }
-                    )
-                }
 
-                // ========== 热量折线图 ==========
-                ChartCard {
-                    CaloriesLineChart(
-                        points = uiState.caloriePoints,
-                        targetCalories = uiState.targetCalories
-                    )
-                }
+                        // ========== 热量折线图 ==========
+                        ChartCard {
+                            CaloriesLineChart(
+                                points = uiState.caloriePoints,
+                                targetCalories = uiState.targetCalories
+                            )
+                        }
 
-                // ========== 营养素柱状图 ==========
-                ChartCard {
-                    NutrientBarChart(bars = uiState.nutrientBars)
-                }
+                        // ========== 营养素柱状图 ==========
+                        ChartCard {
+                            NutrientBarChart(bars = uiState.nutrientBars)
+                        }
 
-                // ========== 微量营养素周览 ==========
-                if (appearance.showMicronutrients && uiState.microTable.isNotEmpty()) {
-                    MicroTableCard(rows = uiState.microTable)
-                }
+                        // ========== 微量营养素周览 ==========
+                        if (appearance.showMicronutrients && uiState.microTable.isNotEmpty()) {
+                            MicroTableCard(rows = uiState.microTable)
+                        }
 
-                // 底部留白
-                Spacer(modifier = Modifier.height(24.dp))
+                        // 底部留白
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
             }
         }
     }
@@ -154,45 +184,78 @@ fun WeeklyScreen(
 @Composable
 private fun WeekBar(
     weekRange: String,
+    directionHint: Int,
     canGoNext: Boolean,
     onPrev: () -> Unit,
     onNext: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val prevInteraction = remember { MutableInteractionSource() }
+    val nextInteraction = remember { MutableInteractionSource() }
+    val nextColor by animateColorAsState(
+        targetValue = if (canGoNext) Primary else Primary.copy(alpha = 0.28f),
+        animationSpec = MotionTokens.colorSpec(180),
+        label = "nextWeekColor"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "‹",
-            fontSize = 22.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = Primary,
             modifier = Modifier
+                .fluidPress(pressedScale = 0.85f, interactionSource = prevInteraction)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClick = onPrev)
+                .clickable(
+                    interactionSource = prevInteraction,
+                    indication = null,
+                    role = Role.Button
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPrev()
+                }
                 .semantics { contentDescription = "上一周" }
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
         )
-        Text(
-            text = weekRange,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+        DirectionalSlideText(
+            targetKey = weekRange,
+            directionHint = directionHint,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) { value ->
+            Text(
+                text = value,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                style = TextStyle(fontFeatureSettings = "tnum")
+            )
+        }
         Text(
             text = "›",
-            fontSize = 22.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = if (canGoNext) Primary else Primary.copy(alpha = 0.28f),
+            color = nextColor,
             modifier = Modifier
+                .fluidPress(enabled = canGoNext, pressedScale = 0.85f, interactionSource = nextInteraction)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = canGoNext, role = Role.Button, onClick = onNext)
+                .clickable(
+                    enabled = canGoNext,
+                    interactionSource = nextInteraction,
+                    indication = null,
+                    role = Role.Button
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNext()
+                }
                 .semantics { contentDescription = "下一周" }
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
         )
     }
 }
@@ -204,25 +267,25 @@ private fun EmptyState() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 60.dp),
+            .padding(vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             imageVector = Icons.Outlined.BarChart,
             contentDescription = null,
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(48.dp),
             tint = TextPlaceholder
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = "本周暂无记录数据",
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             color = TextSecondary
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = "去录入页添加饮食记录后即可查看统计",
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             color = TextPlaceholder
         )
     }
@@ -235,12 +298,12 @@ private fun ChartCard(content: @Composable () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Box(modifier = Modifier.padding(16.dp)) {
+        Box(modifier = Modifier.padding(12.dp)) {
             content()
         }
     }
@@ -257,46 +320,49 @@ private fun SummaryCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             // 标题
             Text(
                 text = "周报摘要",
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 8.dp)
             )
 
+            val totalGapVal = if (summary.totalGap.isFinite()) summary.totalGap.roundToInt() else 0
             val metrics = listOf(
-                summary.avgCalories.toString() to "日均热量(kcal)",
-                summary.avgProtein.toString() to "日均蛋白质(g)",
-                "${summary.achievementDays}/7" to "达标天数",
-                (if (summary.totalGap.isFinite()) summary.totalGap.roundToInt() else 0).toString() to "热量缺口(kcal)"
+                Triple(summary.avgCalories.toString(), summary.avgCalories.toDouble(), "日均热量(kcal)"),
+                Triple(summary.avgProtein.toString(), summary.avgProtein.toDouble(), "日均蛋白质(g)"),
+                Triple("${summary.achievementDays}/7", summary.achievementDays.toDouble(), "达标天数"),
+                Triple(totalGapVal.toString(), totalGapVal.toDouble(), "热量缺口(kcal)")
             )
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 metrics.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { (value, label) -> SummaryItem(value, label, Modifier.weight(1f)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { (value, numeric, label) ->
+                            SummaryItem(value, numeric, label, Modifier.weight(1f))
+                        }
                     }
                 }
             }
 
             // 营养素达标率
             HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
                 thickness = 0.5.dp
             )
             Text(
                 text = "各营养素日均达标率",
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextSecondary,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
             nutrientRates.forEach { rate ->
@@ -304,25 +370,35 @@ private fun SummaryCard(
             }
 
             // 复制按钮
+            val copyInteraction = remember { MutableInteractionSource() }
+            val haptic = LocalHapticFeedback.current
             OutlinedButton(
-                onClick = onCopyReport,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCopyReport()
+                },
+                interactionSource = copyInteraction,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
+                    .padding(top = 8.dp)
+                    .height(36.dp)
+                    .fluidPress(pressedScale = 0.97f, interactionSource = copyInteraction),
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text("复制周报", color = Primary, fontWeight = FontWeight.Medium)
+                Text("复制周报", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
 }
 
 @Composable
-private fun SummaryItem(value: String, label: String, modifier: Modifier = Modifier) {
+private fun SummaryItem(value: String, numericValue: Double, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Text(
+        NumericTicker(
             text = value,
-            fontSize = 20.sp,
+            numericValue = numericValue,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary
         )
@@ -336,44 +412,57 @@ private fun SummaryItem(value: String, label: String, modifier: Modifier = Modif
 
 @Composable
 private fun NutrientRateRow(rate: WeeklyViewModel.NutrientRateRow) {
+    val reducedMotion = LocalReducedMotion.current
+    val safeRate = if (rate.rate.isFinite()) rate.rate else 0.0
+    val targetFraction = (min(safeRate, 100.0).toFloat() / 100f).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = MotionTokens.fluid(reducedMotion),
+        label = "weeklyRateFraction"
+    )
+    val animatedFillColor by animateColorAsState(
+        targetValue = if (safeRate > 100) Error else Primary,
+        animationSpec = MotionTokens.colorSpec(200),
+        label = "weeklyRateColor"
+    )
+    val trackColor = com.example.nutrition.ui.theme.BgTag
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = rate.name,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             color = TextPrimary,
-            modifier = Modifier.width(56.dp)
+            modifier = Modifier.width(52.dp)
         )
 
-        // 进度条轨道
-        Box(
+        // 流体动画进度条
+        Canvas(
             modifier = Modifier
                 .weight(1f)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(com.example.nutrition.ui.theme.BgTag)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
         ) {
-            val safeRate = if (rate.rate.isFinite()) rate.rate else 0.0
-            val fillPercent = (min(safeRate, 100.0).toFloat() / 100f).coerceIn(0f, 1f)
-            val fillColor = if (safeRate > 100) Error else Primary
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fillPercent)
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(fillColor)
-            )
+            drawRect(color = trackColor, size = size)
+            val fillWidth = (size.width * animatedFraction).coerceIn(0f, size.width)
+            if (fillWidth > 0f) {
+                drawRoundRect(
+                    color = animatedFillColor,
+                    size = Size(fillWidth, size.height),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+            }
         }
 
         Text(
-            text = "${rate.rate.toInt()}%",
+            text = "${safeRate.toInt()}%",
             fontSize = 12.sp,
-            color = if (rate.rate > 100) Error else TextSecondary,
+            color = if (safeRate > 100) Error else TextSecondary,
+            style = TextStyle(fontFeatureSettings = "tnum"),
             modifier = Modifier
                 .width(48.dp)
                 .padding(start = 8.dp)
@@ -388,18 +477,18 @@ private fun MicroTableCard(rows: List<WeeklyViewModel.MicroRow>) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 text = "微量营养素周览",
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 8.dp)
             )
 
             // 表头
@@ -407,7 +496,7 @@ private fun MicroTableCard(rows: List<WeeklyViewModel.MicroRow>) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(com.example.nutrition.ui.theme.BgTag)
-                    .padding(vertical = 6.dp, horizontal = 4.dp)
+                    .padding(vertical = 4.dp, horizontal = 4.dp)
             ) {
                 TableCell("营养素", Modifier.weight(0.3f), true)
                 TableCell("日均", Modifier.weight(0.25f), true)
@@ -421,7 +510,7 @@ private fun MicroTableCard(rows: List<WeeklyViewModel.MicroRow>) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                        .padding(vertical = 5.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TableCell(row.name, Modifier.weight(0.3f))

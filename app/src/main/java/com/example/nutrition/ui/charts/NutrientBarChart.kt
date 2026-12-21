@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,13 +27,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.nutrition.domain.usecase.UnitConverter
 import com.example.nutrition.ui.theme.CarbsColor
 import com.example.nutrition.ui.theme.FatColor
+import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.ProteinColor
-import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
 import com.example.nutrition.viewmodel.WeeklyViewModel
 import kotlin.math.max
@@ -46,29 +51,46 @@ fun NutrientBarChart(
 ) {
     val gridColor = com.example.nutrition.ui.theme.Divider
     val labelColor = TextSecondary
+    val highlightColor = Primary
     val textPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
+    val density = LocalDensity.current
+    val leftPadPx = with(density) { 36.dp.toPx() }
+    val rightPadPx = with(density) { 12.dp.toPx() }
+    val reveal = rememberChartRevealProgress(bars)
+    var activeIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(bars) { activeIndex = null }
+    val activeBar = activeIndex?.let { bars.getOrNull(it) }
+
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "宏量营养素每日摄入",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary,
-            modifier = Modifier.padding(bottom = 8.dp)
+        ChartHeaderRow(
+            title = "宏量营养素每日摄入",
+            activeReadout = activeBar?.let {
+                "${it.label} · 蛋${UnitConverter.formatNutrient(it.protein)} 脂${UnitConverter.formatNutrient(it.fat)} 碳${UnitConverter.formatNutrient(it.carbs)}g"
+            },
+            accentColor = Primary
         )
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(156.dp)
+                .chartScrubGestures(
+                    count = bars.size,
+                    leftPadPx = leftPadPx,
+                    rightPadPx = rightPadPx,
+                    isGroupedBars = true,
+                    currentIndex = activeIndex,
+                    onIndexChanged = { activeIndex = it }
+                )
         ) {
             if (bars.isEmpty()) return@Canvas
 
-            val leftPad = 36.dp.toPx()
-            val rightPad = 12.dp.toPx()
+            val leftPad = leftPadPx
+            val rightPad = rightPadPx
             val topPad = 8.dp.toPx()
-            val bottomPad = 28.dp.toPx()
+            val bottomPad = 22.dp.toPx()
 
             val chartW = size.width - leftPad - rightPad
             val chartH = size.height - topPad - bottomPad
@@ -111,20 +133,31 @@ fun NutrientBarChart(
 
             val colors = listOf(ProteinColor, FatColor, CarbsColor)
 
+            val selected = activeIndex
             bars.forEachIndexed { groupIndex, bar ->
                 val groupCenterX = leftPad + groupWidth * groupIndex + groupWidth / 2
+                val isSelected = selected == groupIndex
+                val dimAlpha = if (selected != null && !isSelected) 0.35f else 1f
+                if (isSelected) {
+                    drawRoundRect(
+                        color = highlightColor.copy(alpha = 0.07f),
+                        topLeft = Offset(leftPad + groupWidth * groupIndex + 2.dp.toPx(), topPad),
+                        size = Size((groupWidth - 4.dp.toPx()).coerceAtLeast(1f), chartH),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                }
 
                 val values = listOf(bar.protein, bar.fat, bar.carbs)
                 val totalBarsWidth = 3 * barWidth + 2 * barGap
-                var startX = groupCenterX - totalBarsWidth / 2
+                val startX = groupCenterX - totalBarsWidth / 2
 
                 values.forEachIndexed { barIndex, value ->
-                    val barH = (value.toFloat() * yScale).coerceAtLeast(0f)
+                    val barH = (value.toFloat() * yScale * reveal).coerceAtLeast(0f)
                     val x = startX + (barWidth + barGap) * barIndex
                     val y = topPad + chartH - barH
 
                     drawRoundRect(
-                        color = colors[barIndex],
+                        color = colors[barIndex].copy(alpha = dimAlpha),
                         topLeft = Offset(x, y),
                         size = Size(barWidth, barH),
                         cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
@@ -149,7 +182,7 @@ fun NutrientBarChart(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = 4.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.rememberReducedMotion
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF3D7A45),          // 更清透的森林绿（原 #507755 偏灰偏暗）
@@ -61,6 +63,7 @@ private val DarkColors = darkColorScheme(
 fun NutritionTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val appearance = remember(context.applicationContext) { AppearancePreferences(context) }
+    val reducedMotion = rememberReducedMotion()
     val dark = when (appearance.mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -77,11 +80,14 @@ fun NutritionTheme(content: @Composable () -> Unit) {
         )
         onDispose { }
     }
-    CompositionLocalProvider(LocalAppearance provides appearance) {
+    CompositionLocalProvider(
+        LocalAppearance provides appearance,
+        LocalReducedMotion provides reducedMotion
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = AppTypography,
-            shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp))
+            shapes = Shapes(medium = RoundedCornerShape(10.dp), large = RoundedCornerShape(14.dp))
         ) {
             CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
         }

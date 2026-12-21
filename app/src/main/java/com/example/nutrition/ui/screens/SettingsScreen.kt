@@ -15,10 +15,22 @@ import com.example.nutrition.BuildConfig
 import com.example.nutrition.R
 import kotlinx.coroutines.launch
 import com.example.nutrition.ui.components.ObserveUiEvents
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.nutrition.ui.components.CompactTextField
 import com.example.nutrition.ui.components.NutritionField
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.errorShake
+import com.example.nutrition.ui.motion.fluidPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -117,13 +129,18 @@ fun SettingsScreen(
     com.example.nutrition.ui.navigation.TrackRootTitleScroll { scrollState.value.toFloat() }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAppearance by remember { mutableStateOf(false) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         viewModel.initialize()
     }
 
-    // 一次性事件（Toast）
-    ObserveUiEvents(viewModel.events, blocked = uiState.showCalcDialog || uiState.showImportModal || uiState.showClearConfirm || uiState.showNutrientPicker || showAppearance)
+    // 一次性事件（Toast + 校验报错震动）
+    ObserveUiEvents(
+        events = viewModel.events,
+        blocked = uiState.showCalcDialog || uiState.showImportModal || uiState.showClearConfirm || uiState.showNutrientPicker || showAppearance,
+        onToast = { msg -> if (!msg.startsWith("已")) shakeTrigger++ }
+    )
 
     Box(
         modifier = Modifier
@@ -135,11 +152,11 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(com.example.nutrition.ui.navigation.LocalPageContentPadding.current)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 12.dp)
         ) {
             com.example.nutrition.ui.navigation.PageTitle(section.title)
             uiState.targetsError?.let { DataLoadError(it, viewModel::initialize) }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
             when (section) {
                 SettingsSection.MAIN -> {
@@ -169,14 +186,14 @@ fun SettingsScreen(
                     }
                 }
                 SettingsSection.TARGETS -> {
-                    BodyProfileCard(viewModel, uiState)
-                    TargetsCard(viewModel, uiState)
+                    BodyProfileCard(viewModel, uiState, modifier = Modifier.errorShake(shakeTrigger))
+                    TargetsCard(viewModel, uiState, modifier = Modifier.errorShake(shakeTrigger))
                 }
                 SettingsSection.DATA -> DataManagementCard(viewModel)
                 SettingsSection.ABOUT -> AboutCard(viewModel, uiState)
             }
 
-            Spacer(modifier = Modifier.height(80.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
 
         if (showAppearance) {
@@ -232,12 +249,12 @@ fun SettingsScreen(
 @Composable
 private fun SettingsMenuCard(title: String, content: @Composable () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(Modifier.padding(16.dp)) { SectionTitle(title); content() }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { SectionTitle(title); content() }
     }
 }
 
@@ -261,37 +278,48 @@ private fun AppearanceChoices() {
 }
 
 @Composable
-private fun TargetsCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.UiState) {
+private fun TargetsCard(
+    viewModel: SettingsViewModel,
+    uiState: SettingsViewModel.UiState,
+    modifier: Modifier = Modifier
+) {
+    val reducedMotion = LocalReducedMotion.current
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .animateContentSize(MotionTokens.fluidIntSize(reducedMotion))
+        ) {
             SectionTitle("每日营养目标")
 
             // 热量
             NutritionField(label = "热量", unit = "kcal", value = uiState.calories, placeholder = "如 2000", onValueChange = viewModel::onCaloriesInput)
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), thickness = 0.5.dp)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
 
-            // 宏量
-            NutritionField(label = "蛋白质", unit = "g", value = uiState.protein, placeholder = "如 120", onValueChange = viewModel::onProteinInput)
-            NutritionField(label = "脂肪", unit = "g", value = uiState.fat, placeholder = "如 65", onValueChange = viewModel::onFatInput)
-            NutritionField(label = "碳水", unit = "g", value = uiState.carbs, placeholder = "如 250", onValueChange = viewModel::onCarbsInput)
+            // 宏量（同行三列）
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NutritionField(label = "蛋白质", unit = "g", value = uiState.protein, placeholder = "120", onValueChange = viewModel::onProteinInput, modifier = Modifier.weight(1f))
+                NutritionField(label = "脂肪", unit = "g", value = uiState.fat, placeholder = "65", onValueChange = viewModel::onFatInput, modifier = Modifier.weight(1f))
+                NutritionField(label = "碳水", unit = "g", value = uiState.carbs, placeholder = "250", onValueChange = viewModel::onCarbsInput, modifier = Modifier.weight(1f))
+            }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), thickness = 0.5.dp)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
 
             // 微量营养素标题
             Text(
                 text = "微量营养素目标",
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextSecondary,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
             // 微量营养素行
@@ -309,20 +337,27 @@ private fun TargetsCard(viewModel: SettingsViewModel, uiState: SettingsViewModel
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { viewModel.openNutrientPicker() }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("+ 添加营养素", fontSize = 14.sp, color = Primary, fontWeight = FontWeight.Medium)
+                Text("+ 添加营养素", fontSize = 13.sp, color = Primary, fontWeight = FontWeight.Medium)
             }
 
             // 保存按钮
+            val saveInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = { viewModel.saveTargets() },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                interactionSource = saveInteraction,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .height(38.dp)
+                    .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("保存档案与目标", fontWeight = FontWeight.SemiBold)
+                Text("保存档案与目标", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -338,12 +373,12 @@ private fun FeaturesCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(vertical = 3.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             SectionTitle("记录工具")
 
             DataRow(
@@ -369,12 +404,12 @@ private fun DataManagementCard(viewModel: SettingsViewModel) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             SectionTitle("数据管理")
 
             DataRow(
@@ -408,31 +443,31 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // 完整 Brand Logo
             Image(
                 painter = painterResource(R.drawable.ic_brand_logo_full),
                 contentDescription = "WeDo Full Logo",
                 modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(16.dp))
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = "WeDo",
-                fontSize = 22.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
@@ -441,7 +476,7 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
 
             Text(
                 text = "本地优先 · 极简纯净 · 营养与身体管理",
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 color = TextSecondary
             )
 
@@ -449,13 +484,13 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
 
             Text(
                 text = "版本 v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = com.example.nutrition.ui.theme.TextPlaceholder
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(thickness = 0.5.dp, color = com.example.nutrition.ui.theme.Border)
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // 版本更新状态区
             if (updateManager.updateAvailable && updateManager.latestInfo != null) {
@@ -684,7 +719,7 @@ private fun ImportModal(viewModel: SettingsViewModel, uiState: SettingsViewModel
                         onValueChange = { viewModel.onImportTextInput(it) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(200.dp),
+                            .height(150.dp),
                         placeholder = {
                             Text("在此粘贴导出的 JSON 数据", color = TextPlaceholder)
                         },
@@ -820,10 +855,10 @@ private fun ImportPreviewContent(preview: BackupManager.BackupPreview) {
 private fun SectionTitle(text: String) {
     Text(
         text = text,
-        fontSize = 16.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         color = TextPrimary,
-        modifier = Modifier.padding(bottom = 12.dp)
+        modifier = Modifier.padding(bottom = 4.dp)
     )
 }
 
@@ -835,38 +870,35 @@ private fun MicroTargetRow(
     onDelete: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(modifier = Modifier.weight(0.35f), verticalAlignment = Alignment.CenterVertically) {
-            Text(micro.name, fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
-            Text(" ${micro.unit}", fontSize = 12.sp, color = TextPlaceholder)
+            Text(micro.name, fontSize = 13.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+            Text(" ${micro.unit}", fontSize = 11.sp, color = TextPlaceholder)
         }
         Row(
             modifier = Modifier.weight(0.65f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            OutlinedTextField(
+            CompactTextField(
                 value = micro.target,
                 onValueChange = onValueChange,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("目标值", fontSize = 13.sp, color = TextPlaceholder) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                textStyle = TextStyle(fontSize = 14.sp),
-                colors = nutritionFieldColors(),
-                shape = RoundedCornerShape(8.dp)
+                placeholder = "目标值",
+                keyboardType = KeyboardType.Decimal,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.weight(1f)
             )
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(role = Role.Button, onClick = onDelete)
                     .semantics { contentDescription = "删除${micro.name}目标" },
                 contentAlignment = Alignment.Center
             ) {
-                Text("×", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Error)
+                Text("×", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Error)
             }
         }
     }
@@ -879,29 +911,42 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val rowInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .fluidPress(pressedScale = 0.985f, interactionSource = rowInteraction)
             .clip(RoundedCornerShape(8.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 10.dp),
+            .clickable(interactionSource = rowInteraction, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
             Text(
                 text = title,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
             subtitle?.let {
-                Text(text = it, fontSize = 12.sp, color = TextPlaceholder, modifier = Modifier.padding(top = 2.dp))
+                Text(text = it, fontSize = 11.sp, color = TextPlaceholder, modifier = Modifier.padding(top = 1.dp))
             }
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(it)
+            },
+            modifier = Modifier.graphicsLayer {
+                scaleX = 0.84f
+                scaleY = 0.84f
+            },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = Primary
@@ -918,12 +963,14 @@ private fun DataRow(
     badgeDot: Boolean = false,
     onClick: () -> Unit
 ) {
+    val rowInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .fluidPress(pressedScale = 0.985f, interactionSource = rowInteraction)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .clickable(interactionSource = rowInteraction, indication = null, onClick = onClick)
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -934,24 +981,24 @@ private fun DataRow(
             ) {
                 Text(
                     text = title,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (isDanger) Error else TextPrimary
                 )
                 if (badgeDot) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(6.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF4CAF50))
                     )
                 }
             }
-            Text(text = desc, fontSize = 12.sp, color = TextPlaceholder)
+            Text(text = desc, fontSize = 11.sp, color = TextPlaceholder)
         }
         Text(
             text = "›",
-            fontSize = 20.sp,
+            fontSize = 18.sp,
             color = TextPlaceholder
         )
     }
@@ -962,13 +1009,13 @@ private fun AboutRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(label, fontSize = 14.sp, color = TextSecondary)
+        Text(label, fontSize = 13.sp, color = TextSecondary)
         Text(
             text = value,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             color = TextPrimary,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f)
@@ -1000,96 +1047,114 @@ private fun PreviewDetail(label: String, value: String) {
 // ==================== 身体档案卡片 ====================
 
 @Composable
-private fun BodyProfileCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.UiState) {
+private fun BodyProfileCard(
+    viewModel: SettingsViewModel,
+    uiState: SettingsViewModel.UiState,
+    modifier: Modifier = Modifier
+) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+            .padding(vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             SectionTitle("身体档案")
 
-            // 性别
-            Text("性别", fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Gender.entries.forEach { g ->
-                    Row(
-                        modifier = Modifier
-                            .clickable { viewModel.onGenderInput(g) }
-                            .padding(end = 16.dp)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = uiState.gender == g,
-                            onClick = { viewModel.onGenderInput(g) }
-                        )
-                        Text(
-                            text = g.displayName,
-                            fontSize = 14.sp,
-                            color = TextPrimary,
-                            modifier = Modifier.padding(start = 4.dp)
-                        )
+            // 性别（单行内联）
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("性别", fontSize = 13.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Gender.entries.forEach { g ->
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { viewModel.onGenderInput(g) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = uiState.gender == g,
+                                onClick = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = g.displayName,
+                                fontSize = 13.sp,
+                                color = TextPrimary,
+                                modifier = Modifier.padding(start = 6.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // 年龄 / 身高 / 体重
-            NutritionField(
-                label = "年龄",
-                unit = "岁",
-                value = uiState.age,
-                placeholder = "25",
-                keyboardType = KeyboardType.Number,
-                onValueChange = viewModel::onAgeInput
-            )
-            NutritionField(
-                label = "身高",
-                unit = "cm",
-                value = uiState.height,
-                placeholder = "170",
-                onValueChange = viewModel::onHeightInput
-            )
-            NutritionField(
-                label = "体重",
-                unit = "kg",
-                value = uiState.weight,
-                placeholder = "65",
-                onValueChange = viewModel::onWeightInput
-            )
+            // 年龄 / 身高 / 体重（同行三列）
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NutritionField(
+                    label = "年龄",
+                    unit = "岁",
+                    value = uiState.age,
+                    placeholder = "25",
+                    keyboardType = KeyboardType.Number,
+                    onValueChange = viewModel::onAgeInput,
+                    modifier = Modifier.weight(1f)
+                )
+                NutritionField(
+                    label = "身高",
+                    unit = "cm",
+                    value = uiState.height,
+                    placeholder = "170",
+                    onValueChange = viewModel::onHeightInput,
+                    modifier = Modifier.weight(1f)
+                )
+                NutritionField(
+                    label = "体重",
+                    unit = "kg",
+                    value = uiState.weight,
+                    placeholder = "65",
+                    onValueChange = viewModel::onWeightInput,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             // 活动系数
             Text(
                 text = "活动量",
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 color = TextPrimary,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
             )
             ActivityLevel.entries.forEach { level ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
                         .clickable { viewModel.onActivityLevelInput(level) }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RadioButton(
                         selected = uiState.activityLevel == level,
-                        onClick = { viewModel.onActivityLevelInput(level) }
+                        onClick = null,
+                        modifier = Modifier.padding(4.dp).size(18.dp)
                     )
-                    Column(modifier = Modifier.padding(start = 4.dp)) {
+                    Column(modifier = Modifier.padding(start = 6.dp)) {
                         Text(
                             text = level.displayName,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = TextPrimary
                         )
                         Text(
                             text = level.description,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = TextPlaceholder
                         )
                     }
@@ -1097,15 +1162,20 @@ private fun BodyProfileCard(viewModel: SettingsViewModel, uiState: SettingsViewM
             }
 
             // 计算按钮
+            val calcInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = { viewModel.calculateRecommendations() },
+                interactionSource = calcInteraction,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
+                    .padding(top = 8.dp)
+                    .height(38.dp)
+                    .fluidPress(pressedScale = 0.96f, interactionSource = calcInteraction),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text("自动计算推荐值", fontWeight = FontWeight.SemiBold)
+                Text("自动计算推荐值", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

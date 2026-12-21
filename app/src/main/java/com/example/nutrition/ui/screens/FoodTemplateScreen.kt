@@ -1,7 +1,10 @@
 package com.example.nutrition.ui.screens
 
-import com.example.nutrition.ui.components.ObserveUiEvents
+import com.example.nutrition.ui.components.CompactTextField
 import com.example.nutrition.ui.components.NutritionField
+import com.example.nutrition.ui.components.ObserveUiEvents
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
@@ -32,8 +34,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import com.example.nutrition.ui.theme.nutritionFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.nutrition.ui.components.DataLoadError
@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,10 +65,15 @@ import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
 import com.example.nutrition.viewmodel.FoodTemplateViewModel
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.FloatingActionButton
@@ -77,6 +81,11 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.fluidPress
 import kotlinx.coroutines.launch
 
 /**
@@ -84,6 +93,7 @@ import kotlinx.coroutines.launch
  *
  * 展示预设和自定义模板，支持新增/删除/搜索
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FoodTemplateScreen(
     viewModel: FoodTemplateViewModel = viewModel(
@@ -100,6 +110,10 @@ fun FoodTemplateScreen(
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val reducedMotion = LocalReducedMotion.current
+    val itemPlacementSpec = MotionTokens.fluidIntOffset(reducedMotion)
+    val itemFadeInSpec = MotionTokens.fade<Float>(180)
+    val itemFadeOutSpec = MotionTokens.fade<Float>(140)
     com.example.nutrition.ui.navigation.TrackRootTitleScroll {
         if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat()
         else Float.POSITIVE_INFINITY
@@ -119,18 +133,18 @@ fun FoodTemplateScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = com.example.nutrition.ui.navigation.LocalPageContentPadding.current
         ) {
             item {
                 Column {
-                    com.example.nutrition.ui.navigation.PageTitle("食物模板", modifier = Modifier.padding(horizontal = 16.dp)) {
-                        androidx.compose.material3.IconButton(onClick = { viewModel.openAddDialog() }) {
-                            Icon(Icons.Default.Add, contentDescription = "新增食物模板", tint = Primary)
-                        }
-                    }
+                    com.example.nutrition.ui.navigation.PageTitle("食物模板", modifier = Modifier.padding(horizontal = 12.dp))
                     uiState.dataError?.let { DataLoadError(it, viewModel::initialize) }
-                    SearchBar(query = uiState.searchQuery, onQueryChange = viewModel::onSearchQueryChange)
+                    SearchBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = viewModel::onSearchQueryChange,
+                        onAddClick = viewModel::openAddDialog
+                    )
                     QuickTagFilterBar(
                         availableTags = availableTags, selectedTags = uiState.selectedFilterTags,
                         onTagToggle = viewModel::toggleFilterTag, onOpenAll = viewModel::openFilterDialog
@@ -149,7 +163,11 @@ fun FoodTemplateScreen(
                 }
             }
             items(filtered, key = { it.id }) { template ->
-                Box(Modifier.padding(horizontal = 16.dp)) {
+                Box(
+                    Modifier
+                        .animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
+                        .padding(horizontal = 12.dp)
+                ) {
                     TemplateItem(template = template,
                         onEdit = { viewModel.openEditDialog(template) },
                         onDelete = viewModel::requestDelete)
@@ -158,16 +176,21 @@ fun FoodTemplateScreen(
         }
 
         // 回到顶部按钮
+        val fabInteraction = remember { MutableInteractionSource() }
         AnimatedVisibility(
             visible = showScrollToTop,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
+            enter = if (reducedMotion) fadeIn(MotionTokens.reducedTween())
+            else fadeIn(MotionTokens.fade(180)) + scaleIn(initialScale = 0.75f, animationSpec = MotionTokens.tactile()),
+            exit = if (reducedMotion) fadeOut(MotionTokens.reducedTween())
+            else fadeOut(MotionTokens.fade(130)) + scaleOut(targetScale = 0.8f, animationSpec = MotionTokens.snappy()),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 24.dp)
         ) {
             FloatingActionButton(
                 onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+                interactionSource = fabInteraction,
+                modifier = Modifier.fluidPress(pressedScale = 0.90f, interactionSource = fabInteraction),
                 containerColor = Primary,
                 contentColor = com.example.nutrition.ui.theme.TextInverse,
                 elevation = FloatingActionButtonDefaults.elevation(4.dp)
@@ -221,7 +244,7 @@ private fun QuickTagFilterBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(BgCard)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -232,19 +255,35 @@ private fun QuickTagFilterBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val haptic = LocalHapticFeedback.current
             quickTags.forEach { tag ->
                 val isSelected = tag in selectedTags
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) Primary else BgMain,
+                    animationSpec = MotionTokens.colorSpec(160),
+                    label = "quickTagBg"
+                )
+                val pillText by animateColorAsState(
+                    targetValue = if (isSelected) com.example.nutrition.ui.theme.TextInverse else TextPrimary,
+                    animationSpec = MotionTokens.colorSpec(160),
+                    label = "quickTagText"
+                )
+                val tagInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
+                        .fluidPress(pressedScale = 0.93f, interactionSource = tagInteraction)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) Primary else BgMain)
-                        .clickable { onTagToggle(tag) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .background(pillBg)
+                        .clickable(interactionSource = tagInteraction, indication = null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTagToggle(tag)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = tag,
                         fontSize = 12.sp,
-                        color = if (isSelected) com.example.nutrition.ui.theme.TextInverse else TextPrimary,
+                        color = pillText,
                         fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
                     )
                 }
@@ -280,14 +319,20 @@ private fun SelectedTagRow(
     onTagRemove: (String) -> Unit,
     onClear: () -> Unit
 ) {
-    if (selectedTags.isEmpty()) return
-
-    Row(
+    val reducedMotion = LocalReducedMotion.current
+    AnimatedVisibility(
+        visible = selectedTags.isNotEmpty(),
+        enter = if (reducedMotion) fadeIn(MotionTokens.reducedTween())
+        else expandVertically(MotionTokens.fluidIntSize()) + fadeIn(MotionTokens.fade(150)),
+        exit = if (reducedMotion) fadeOut(MotionTokens.reducedTween())
+        else shrinkVertically(MotionTokens.snappy()) + fadeOut(MotionTokens.fade(120))
+    ) {
+        Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(BgCard)
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp),
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -303,7 +348,7 @@ private fun SelectedTagRow(
                         .background(Primary)
                         .clickable(role = Role.Button) { onTagRemove(tag) }
                         .semantics { contentDescription = "取消筛选标签 $tag" }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -320,43 +365,68 @@ private fun SelectedTagRow(
                 }
             }
         }
-        Text(
-            text = "清除",
-            fontSize = 12.sp,
-            color = TextSecondary,
-            modifier = Modifier.clickable { onClear() }
-        )
+            Text(
+                text = "清除",
+                fontSize = 12.sp,
+                color = TextSecondary,
+                modifier = Modifier.clickable { onClear() }
+            )
+        }
     }
 }
 
 @Composable
 private fun SearchBar(
     query: String,
-    onQueryChange: (String) -> Unit
+    onQueryChange: (String) -> Unit,
+    onAddClick: () -> Unit
 ) {
-    Box(
+    val addInteraction = remember { MutableInteractionSource() }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(BgCard)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        OutlinedTextField(
+        CompactTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("搜索模板，如 米饭、鸡胸肉", color = TextPlaceholder) },
+            modifier = Modifier.weight(1f),
+            placeholder = "搜索模板，如 米饭、鸡胸肉",
+            keyboardType = KeyboardType.Text,
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
-                    tint = TextPlaceholder
+                    tint = TextPlaceholder,
+                    modifier = Modifier.size(18.dp)
                 )
-            },
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 14.sp),
-            colors = nutritionFieldColors(),
-            shape = RoundedCornerShape(12.dp)
+            }
         )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .fluidPress(pressedScale = 0.92f, interactionSource = addInteraction)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Primary.copy(alpha = 0.14f))
+                .clickable(
+                    interactionSource = addInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onAddClick
+                )
+                .semantics { contentDescription = "新增食物模板" },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                tint = Primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -369,14 +439,14 @@ private fun TemplateItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -384,7 +454,7 @@ private fun TemplateItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = template.name,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
                         maxLines = 2,
@@ -402,13 +472,13 @@ private fun TemplateItem(
                 }
                 Text(
                     text = "${template.calories.toInt()} kcal · 蛋 ${UnitConverter.formatNutrient(template.protein)}g · 脂 ${UnitConverter.formatNutrient(template.fat)}g · 碳 ${UnitConverter.formatNutrient(template.carbs)}g",
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     color = TextSecondary,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 2.dp)
                 )
                 if (template.tags.isNotEmpty()) {
                     FlowRow(
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -445,12 +515,12 @@ private fun TemplateItem(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .clickable { onEdit(template.id) }
-                        .padding(8.dp),
+                        .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "编辑",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = Primary,
                         fontWeight = FontWeight.Medium
                     )
@@ -460,12 +530,12 @@ private fun TemplateItem(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .clickable { onDelete(template.id) }
-                            .padding(8.dp),
+                            .padding(6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "删除",
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = Error,
                             fontWeight = FontWeight.Medium
                         )
@@ -501,7 +571,7 @@ private fun FilterDialog(viewModel: FoodTemplateViewModel, uiState: FoodTemplate
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (isSelected) Primary else BgMain)
                                     .clickable { viewModel.toggleFilterTag(tag) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = tag,
@@ -543,11 +613,13 @@ private fun AddTemplateDialog(viewModel: FoodTemplateViewModel, uiState: FoodTem
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 NutritionField(label = "名称", value = uiState.templateName, onValueChange = viewModel::onNameInput, required = true, keyboardType = KeyboardType.Text, placeholder = "如 水煮蛋")
                 NutritionField(label = "热量", unit = "kcal/100g", value = uiState.templateCalories, onValueChange = viewModel::onCaloriesInput, required = true, keyboardType = KeyboardType.Decimal, placeholder = "必填")
-                NutritionField(label = "蛋白质", unit = "g/100g", value = uiState.templateProtein, onValueChange = viewModel::onProteinInput, keyboardType = KeyboardType.Decimal, placeholder = "选填")
-                NutritionField(label = "脂肪", unit = "g/100g", value = uiState.templateFat, onValueChange = viewModel::onFatInput, keyboardType = KeyboardType.Decimal, placeholder = "选填")
-                NutritionField(label = "碳水", unit = "g/100g", value = uiState.templateCarbs, onValueChange = viewModel::onCarbsInput, keyboardType = KeyboardType.Decimal, placeholder = "选填")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NutritionField(label = "蛋白质", unit = "g", value = uiState.templateProtein, onValueChange = viewModel::onProteinInput, keyboardType = KeyboardType.Decimal, placeholder = "选填", modifier = Modifier.weight(1f))
+                    NutritionField(label = "脂肪", unit = "g", value = uiState.templateFat, onValueChange = viewModel::onFatInput, keyboardType = KeyboardType.Decimal, placeholder = "选填", modifier = Modifier.weight(1f))
+                    NutritionField(label = "碳水", unit = "g", value = uiState.templateCarbs, onValueChange = viewModel::onCarbsInput, keyboardType = KeyboardType.Decimal, placeholder = "选填", modifier = Modifier.weight(1f))
+                }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
 
                 TemplateTagEditor(viewModel = viewModel, uiState = uiState)
             }
@@ -601,7 +673,7 @@ private fun TemplateTagEditor(viewModel: FoodTemplateViewModel, uiState: FoodTem
                             .background(Primary)
                             .clickable(role = Role.Button) { viewModel.removeTemplateTag(tag) }
                             .semantics { contentDescription = "移除标签 $tag" }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -626,18 +698,18 @@ private fun TemplateTagEditor(viewModel: FoodTemplateViewModel, uiState: FoodTem
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(bottom = 8.dp)
         ) {
-            OutlinedTextField(
+            CompactTextField(
                 value = uiState.newTagInput,
                 onValueChange = viewModel::onNewTagInput,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("输入新标签，如 高蛋白", fontSize = 13.sp, color = TextPlaceholder) },
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp),
-                colors = nutritionFieldColors(),
+                placeholder = "输入新标签，如 高蛋白",
+                keyboardType = KeyboardType.Text,
                 shape = RoundedCornerShape(8.dp)
             )
             OutlinedButton(
                 onClick = { viewModel.addNewTag() },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(38.dp),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text("添加", color = Primary, fontSize = 13.sp)
@@ -665,7 +737,7 @@ private fun TemplateTagEditor(viewModel: FoodTemplateViewModel, uiState: FoodTem
                             .clip(RoundedCornerShape(16.dp))
                             .background(BgMain)
                             .clickable { viewModel.toggleTemplateTag(tag) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = tag,

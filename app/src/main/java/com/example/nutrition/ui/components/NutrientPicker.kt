@@ -112,20 +112,20 @@ private fun NutrientPickerItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 14.dp),
+            .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column {
             Text(
                 text = nutrient.name,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
             Text(
                 text = "目标 ${UnitConverter.formatNutrient(nutrient.target)}${nutrient.unit}",
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = TextSecondary
             )
         }

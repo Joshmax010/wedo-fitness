@@ -12,49 +12,49 @@ import androidx.compose.ui.unit.sp
  */
 
 val AppTypography = Typography(
-    // 大标题 (对应 --font-xxl)
+    // 大标题 (紧凑高密度排版)
     headlineLarge = TextStyle(
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp
+        fontSize = 24.sp,
+        lineHeight = 30.sp
     ),
-    // 标题 (对应 --font-xl)
+    // 标题
     headlineMedium = TextStyle(
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp
-    ),
-    // 副标题 (对应 --font-lg)
-    titleLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp
     ),
-    // 正文大 (对应 --font-lg)
+    // 副标题
+    titleLarge = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp
+    ),
+    // 正文大
     bodyLarge = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
-    // 正文 (对应 --font-md)
+    // 正文
     bodyMedium = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
-    // 正文小 (对应 --font-sm)
+    // 正文小
     bodySmall = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 11.sp,
+        lineHeight = 15.sp
     ),
-    // 标签 (对应 --font-sm)
+    // 标签
     labelLarge = TextStyle(
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     ),
-    // 小标签 (对应 --font-xs)
+    // 小标签
     labelSmall = TextStyle(
         fontWeight = FontWeight.Medium,
         fontSize = 10.sp,

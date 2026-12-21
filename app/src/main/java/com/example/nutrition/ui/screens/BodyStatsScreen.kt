@@ -2,12 +2,28 @@ package com.example.nutrition.ui.screens
 
 import android.app.DatePickerDialog
 import com.example.nutrition.ui.components.ObserveUiEvents
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import com.example.nutrition.ui.components.NutritionField
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.errorShake
+import com.example.nutrition.ui.motion.fluidPress
 import com.example.nutrition.ui.navigation.LocalPageChrome
 import com.example.nutrition.ui.navigation.formRevealModifier
 import androidx.compose.foundation.background
@@ -15,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +39,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,8 +46,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import com.example.nutrition.ui.theme.nutritionFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.nutrition.ui.components.DataLoadError
@@ -43,10 +57,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -82,6 +96,8 @@ fun BodyStatsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val chrome = LocalPageChrome.current
     var editRequest by remember { mutableIntStateOf(0) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+    val reducedMotion = LocalReducedMotion.current
     SideEffect { chrome.editing = uiState.editing }
     DisposableEffect(chrome) { onDispose { chrome.editing = false } }
 
@@ -89,8 +105,12 @@ fun BodyStatsScreen(
         viewModel.initialize()
     }
 
-    // 一次性事件（Toast）
-    ObserveUiEvents(viewModel.events, blocked = uiState.deleteDate != null)
+    // 一次性事件（Toast + 校验报错震动）
+    ObserveUiEvents(
+        events = viewModel.events,
+        blocked = uiState.deleteDate != null,
+        onToast = { msg -> if (!msg.startsWith("已")) shakeTrigger++ }
+    )
     val scrollState = rememberScrollState()
     com.example.nutrition.ui.navigation.TrackRootTitleScroll { scrollState.value.toFloat() }
 
@@ -104,7 +124,7 @@ fun BodyStatsScreen(
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(com.example.nutrition.ui.navigation.LocalPageContentPadding.current)
-                .padding(16.dp)
+                .padding(12.dp)
         ) {
             com.example.nutrition.ui.navigation.PageTitle("身体记录")
             uiState.dataError?.let { DataLoadError(it, viewModel::initialize) }
@@ -114,30 +134,37 @@ fun BodyStatsScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .padding(bottom = 8.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = BgCard),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
-                    Box(modifier = Modifier.padding(12.dp)) {
+                    Box(modifier = Modifier.padding(10.dp)) {
                         WeightLineChart(records = uiState.records)
                     }
                 }
             }
 
             // 表单
-            BodyRecordFormCard(viewModel = viewModel, uiState = uiState, modifier = formRevealModifier(editRequest))
+            BodyRecordFormCard(
+                viewModel = viewModel,
+                uiState = uiState,
+                modifier = formRevealModifier(editRequest).errorShake(shakeTrigger)
+            )
 
             // 历史记录
             if (uiState.records.isNotEmpty()) {
                 Text(
                     text = "历史记录",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextSecondary,
-                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.animateContentSize(MotionTokens.fluidIntSize(reducedMotion)),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     uiState.records.reversed().forEach { record ->
                         BodyRecordItem(
                             record = record,
@@ -148,7 +175,7 @@ fun BodyStatsScreen(
                 }
             }
 
-            Box(modifier = Modifier.height(24.dp))
+            Box(modifier = Modifier.height(12.dp))
         }
 
         uiState.deleteDate?.let {
@@ -177,23 +204,58 @@ private fun BodyRecordFormCard(
     uiState: BodyStatsViewModel.UiState,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val focusManager = LocalFocusManager.current
+    val borderColor by animateColorAsState(
+        targetValue = if (uiState.editing) Primary.copy(alpha = 0.45f) else Color.Transparent,
+        animationSpec = MotionTokens.colorSpec(200),
+        label = "bodyFormEditBorder"
+    )
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
+        border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = if (uiState.editing) "编辑身体记录" else "记录身体数据",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            if (uiState.editing) {
-                TextButton(onClick = viewModel::cancelEdit) { Text("取消编辑", color = Primary) }
+        Column(
+            modifier = Modifier
+                .padding(12.dp)
+                .animateContentSize(MotionTokens.fluidIntSize(reducedMotion))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnimatedContent(
+                    targetState = uiState.editing,
+                    transitionSpec = { fadeIn(MotionTokens.fade(150)) togetherWith fadeOut(MotionTokens.fade(120)) },
+                    label = "bodyFormModeTitle"
+                ) { editing ->
+                    Text(
+                        text = if (editing) "编辑身体记录" else "记录身体数据",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (editing) Primary else TextPrimary
+                    )
+                }
+                AnimatedVisibility(
+                    visible = uiState.editing,
+                    enter = fadeIn(MotionTokens.fade(150)),
+                    exit = fadeOut(MotionTokens.fade(120))
+                ) {
+                    Text(
+                        text = "取消编辑",
+                        fontSize = 12.sp,
+                        color = Primary,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button, onClick = viewModel::cancelEdit)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
 
             // 日期选择
@@ -217,35 +279,42 @@ private fun BodyRecordFormCard(
                             datePicker.maxDate = System.currentTimeMillis()
                         }.show()
                     }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("日期", fontSize = 14.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
+                Text("日期", fontSize = 13.sp, color = TextPrimary, fontWeight = FontWeight.Medium)
                 Text(
                     text = uiState.selectedDate,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = Primary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), thickness = 0.5.dp)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
 
-            NutritionField("体重", "kg", uiState.weight, viewModel::onWeightInput, true)
-            NutritionField("体脂率", "%", uiState.bodyFat, viewModel::onBodyFatInput)
-            NutritionField("肌肉量", "kg", uiState.muscle, viewModel::onMuscleInput)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NutritionField("体重", "kg", uiState.weight, viewModel::onWeightInput, true, modifier = Modifier.weight(1f))
+                NutritionField("体脂率", "%", uiState.bodyFat, viewModel::onBodyFatInput, modifier = Modifier.weight(1f))
+                NutritionField("肌肉量", "kg", uiState.muscle, viewModel::onMuscleInput, modifier = Modifier.weight(1f))
+            }
             NutritionField("备注", "", uiState.note, viewModel::onNoteInput, keyboardType = KeyboardType.Text)
 
+            val saveInteraction = remember { MutableInteractionSource() }
             Button(
-                onClick = { viewModel.saveRecord() },
+                onClick = { focusManager.clearFocus(); viewModel.saveRecord() },
+                interactionSource = saveInteraction,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
+                    .padding(top = 8.dp)
+                    .height(38.dp)
+                    .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
-                Text(if (uiState.editing) "更新记录" else "保存记录", fontWeight = FontWeight.SemiBold)
+                Text(if (uiState.editing) "更新记录" else "保存记录", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -258,16 +327,20 @@ private fun BodyRecordItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val itemInteraction = remember { MutableInteractionSource() }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .fluidPress(pressedScale = 0.985f, interactionSource = itemInteraction)
+            .clickable(interactionSource = itemInteraction, indication = null, onClick = onEdit),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {

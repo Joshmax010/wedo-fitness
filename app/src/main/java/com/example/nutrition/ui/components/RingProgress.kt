@@ -1,13 +1,12 @@
 package com.example.nutrition.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
+import com.example.nutrition.ui.motion.NumericTicker
 import com.example.nutrition.ui.theme.Error
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPlaceholder
@@ -58,23 +60,25 @@ fun RingProgress(
     trackColor: Color = com.example.nutrition.ui.theme.BgTag,
     warningThreshold: Float = 80f
 ) {
-    // 动画目标值
+    val reducedMotion = LocalReducedMotion.current
+    // 可打断物理弹簧进度插值
     val animatedPercent by animateFloatAsState(
-        targetValue = percent,
-        animationSpec = if (animated) {
-            tween(durationMillis = 600, easing = FastOutSlowInEasing)
-        } else {
-            tween(durationMillis = 0)
-        },
+        targetValue = if (percent.isFinite()) percent else 0f,
+        animationSpec = if (animated) MotionTokens.morph(reducedMotion) else snap(),
         label = "ringProgress"
     )
 
-    // 根据百分比计算当前颜色
-    val currentColor = when {
-        animatedPercent > 100f -> overflowColor
-        animatedPercent >= warningThreshold -> warningColor
+    // 平滑阈值色彩过渡
+    val targetColor = when {
+        percent > 100f -> overflowColor
+        percent >= warningThreshold -> warningColor
         else -> primaryColor
     }
+    val currentColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = MotionTokens.colorSpec(240),
+        label = "ringColor"
+    )
 
     Box(
         modifier = modifier.size(size),
@@ -135,12 +139,22 @@ fun RingProgress(
 
         // 中心文字
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = centerText,
-                color = com.example.nutrition.ui.theme.TextPrimary,
-                fontSize = (size.value * 0.2f).sp,
-                fontWeight = FontWeight.Bold
-            )
+            if (animated) {
+                NumericTicker(
+                    text = centerText,
+                    numericValue = centerText.toDoubleOrNull(),
+                    color = com.example.nutrition.ui.theme.TextPrimary,
+                    fontSize = (size.value * 0.2f).sp,
+                    fontWeight = FontWeight.Bold
+                )
+            } else {
+                Text(
+                    text = centerText,
+                    color = com.example.nutrition.ui.theme.TextPrimary,
+                    fontSize = (size.value * 0.2f).sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             if (subText.isNotEmpty()) {
                 Text(
                     text = subText,

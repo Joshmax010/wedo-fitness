@@ -1,9 +1,9 @@
 package com.example.nutrition.ui.navigation
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.EaseInOut
 import androidx.compose.runtime.Composable
+import com.example.nutrition.ui.motion.LocalReducedMotion
+import com.example.nutrition.ui.motion.MotionTokens
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -34,38 +34,66 @@ import com.example.nutrition.ui.screens.WeeklyScreen
  */
 @Composable
 fun AppNavGraph(navController: NavHostController) {
-    // --- 全局默认动画: Material Motion shared axis X ---
+    val reducedMotion = LocalReducedMotion.current
+    // --- 全局默认动画: 可打断物理弹簧共享轴 (MotionFluid) + 微幅景深缩放 ---
     val defaultEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        slideInHorizontally(
-            initialOffsetX = { it / 4 },
-            animationSpec = tween(300, easing = EaseInOut)
-        ) + fadeIn(animationSpec = tween(300, easing = EaseInOut))
+        if (reducedMotion) {
+            fadeIn(MotionTokens.reducedTween())
+        } else {
+            slideInHorizontally(
+                initialOffsetX = { it / 4 },
+                animationSpec = MotionTokens.fluidIntOffset()
+            ) + fadeIn(animationSpec = MotionTokens.fade(220))
+        }
     }
     val defaultExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-        slideOutHorizontally(
-            targetOffsetX = { -it / 4 },
-            animationSpec = tween(300, easing = EaseInOut)
-        ) + fadeOut(animationSpec = tween(300, easing = EaseInOut))
+        if (reducedMotion) {
+            fadeOut(MotionTokens.reducedTween())
+        } else {
+            slideOutHorizontally(
+                targetOffsetX = { -it / 6 },
+                animationSpec = MotionTokens.fluidIntOffset()
+            ) + scaleOut(
+                targetScale = 0.97f,
+                animationSpec = MotionTokens.fluid()
+            ) + fadeOut(animationSpec = MotionTokens.fade(180))
+        }
     }
     val defaultPopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        slideInHorizontally(
-            initialOffsetX = { -it / 4 },
-            animationSpec = tween(300, easing = EaseInOut)
-        ) + fadeIn(animationSpec = tween(300, easing = EaseInOut))
+        if (reducedMotion) {
+            fadeIn(MotionTokens.reducedTween())
+        } else {
+            slideInHorizontally(
+                initialOffsetX = { -it / 6 },
+                animationSpec = MotionTokens.fluidIntOffset()
+            ) + scaleIn(
+                initialScale = 0.97f,
+                animationSpec = MotionTokens.fluid()
+            ) + fadeIn(animationSpec = MotionTokens.fade(220))
+        }
     }
     val defaultPopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-        slideOutHorizontally(
-            targetOffsetX = { it / 4 },
-            animationSpec = tween(300, easing = EaseInOut)
-        ) + fadeOut(animationSpec = tween(300, easing = EaseInOut))
+        if (reducedMotion) {
+            fadeOut(MotionTokens.reducedTween())
+        } else {
+            slideOutHorizontally(
+                targetOffsetX = { it / 4 },
+                animationSpec = MotionTokens.fluidIntOffset()
+            ) + fadeOut(animationSpec = MotionTokens.fade(180))
+        }
     }
 
-    // --- Tab 切换使用轻量淡入淡出 ---
+    // --- Tab 切换使用轻量缩放交叉淡化 ---
     val tabEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        fadeIn(animationSpec = tween(200))
+        if (reducedMotion) {
+            fadeIn(MotionTokens.reducedTween())
+        } else {
+            fadeIn(animationSpec = MotionTokens.fade(180)) +
+                scaleIn(initialScale = 0.985f, animationSpec = MotionTokens.snappy())
+        }
     }
     val tabExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-        fadeOut(animationSpec = tween(200))
+        fadeOut(animationSpec = MotionTokens.fade(150))
     }
 
     NavHost(
