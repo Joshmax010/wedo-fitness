@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "0.2.4",
-  "changelog": "WeDo 0.2.4 稳定性与体验优化：\n- 数据安全：数字计算全面防护（NaN/Infinity/除零），畸形备份 JSON 导入不再闪退\n- 逻辑修复：模板联想误弹、编辑状态残留、模板编辑丢失微量营养素等状态问题修复\n- 数据修正：修正 9 个预设食物的分类标签错误\n- 无障碍：触控热区加大、读屏语义补齐、长文本截断、弹窗可滚动\n- 性能瘦身：图表绘制对象复用、启用资源压缩，APK 降至 2.10 MB\n- 更新安全：更新链接协议校验与自动检测开关竞态修复",
-  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.4/wedo-fitness-v0.2.4.apk",
-  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.4"
+  "versionCode": 13,
+  "versionName": "0.2.5",
+  "changelog": "WeDo 0.2.5 流体微交互动效与全局紧凑化升级：\n- 流体微交互：新增全局物理弹簧体系（Snappy/Fluid/Morph/Tactile），支持数字滚轮、共享胶囊滑块、报错阻尼抖动、列表流畅重排及系统减弱动效无障碍适配\n- 图表跟手交互：热量折线图、宏量柱状图与体重趋势图均支持弹簧揭幕与 1:1 拖拽/点按查数\n- 全局紧凑布局：38dp 紧凑输入框、56dp 底部导航栏、多列同行表单，录入页整张新增记录卡单屏完整可见\n- 细节打磨：修复食物模板「+」按钮遮挡、周报首日数值与 Y 轴重叠、食物名称默认键盘类型及保存后焦点残留",
+  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.5/wedo-fitness-v0.2.5.apk",
+  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.5"
 }
