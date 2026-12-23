@@ -140,8 +140,20 @@ fun AppNavGraph(navController: NavHostController) {
             exitTransition = tabExit,
             popEnterTransition = tabEnter,
             popExitTransition = tabExit
-        ) {
-            WeeklyScreen()
+        ) { entry ->
+            WeeklyScreen(
+                onNavigateToRecord = { date ->
+                    if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                        navController.navigate(RecordRoute(mealKey = null, date = date)) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = false
+                        }
+                    }
+                }
+            )
         }
         composable<SettingsRoute>(
             enterTransition = tabEnter,

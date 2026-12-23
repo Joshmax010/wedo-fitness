@@ -325,4 +325,44 @@ class RecordViewModelTest {
         assertEquals("r-yest", viewModel.uiState.value.recordList.single().id)
     }
 
+    @Test
+    fun quickRecord_loadsFrequentFoods_appliesRecent_andCopiesYesterdayMeal() = runTest {
+        val repository = BackupManagerTest.FakeRepository()
+        val today = DateUtils.today()
+        val yesterday = DateUtils.prevDay(today)
+        repository.setDayRecords(
+            yesterday,
+            DayRecords(
+                yesterday,
+                breakfast = listOf(
+                    MealRecord(id = "y1", name = "牛奶", calories = 120.0, protein = 6.0, fat = 6.4, carbs = 9.4, weightGrams = 200.0),
+                    MealRecord(id = "y2", name = "鸡蛋", calories = 78.0, protein = 6.5, fat = 5.3, carbs = 0.6, weightGrams = 55.0)
+                )
+            )
+        )
+        val viewModel = RecordViewModel(repository)
+        store.put("recordQuick", viewModel)
+        viewModel.initWithMeal(MealKey.BREAKFAST, today)
+        runCurrent()
+
+        assertEquals(2, viewModel.uiState.value.frequentFoods.size)
+        assertEquals(2, viewModel.uiState.value.yesterdaySameMeal.size)
+        assertEquals(198, viewModel.uiState.value.yesterdayMealCalories)
+
+        val milk = viewModel.uiState.value.frequentFoods.first { it.name == "牛奶" }.sample
+        viewModel.applyRecentFood(milk)
+        assertEquals("牛奶", viewModel.uiState.value.foodName)
+        assertEquals("200", viewModel.uiState.value.weight)
+        assertEquals("120", viewModel.uiState.value.calories)
+        assertNull(viewModel.uiState.value.editingId)
+
+        viewModel.copyYesterdayMeal()
+        runCurrent()
+        val savedToday = repository.getDayRecords(today).first().breakfast
+        assertEquals(2, savedToday.size)
+        assertNotEquals("y1", savedToday[0].id)
+        assertNotEquals("y2", savedToday[1].id)
+        assertEquals(listOf("牛奶", "鸡蛋"), savedToday.map { it.name })
+    }
+
 }

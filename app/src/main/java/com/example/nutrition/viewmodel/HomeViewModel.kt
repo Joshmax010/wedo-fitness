@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,6 +69,8 @@ class HomeViewModel(
         val macros: List<MacroData> = emptyList(),
         val micros: List<MicroData> = emptyList(),
         val meals: List<MealData> = emptyList(),
+        val mealFoodSummaries: Map<MealKey, String> = emptyMap(),
+        val streakDays: Int = 0,
         val showGuide: Boolean = false,
         // 二期：代谢计算相关展示
         val tdee: Double? = null,
@@ -80,11 +83,30 @@ class HomeViewModel(
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private var dataJob: Job? = null
+    private var streakJob: Job? = null
 
     init { loadData() }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun loadData() {
+        if (streakJob?.isActive != true) {
+            streakJob = viewModelScope.launchWithErrorFeedback("", {}) {
+                _uiState.map { it.currentDate }.distinctUntilChanged()
+                    .flatMapLatest { date ->
+                        val today = DateUtils.today()
+                        val end = if (date > today) date else today
+                        val start = DateUtils.addDays(date, -90)
+                        repository.getRecordsByDateRange(start, end)
+                            .catch { emit(emptyMap()) }
+                            .map { records -> date to records }
+                    }.collect { (date, records) ->
+                        val streak = Calculator.calcStreakDays(records, DateUtils.parseDate(date))
+                        _uiState.update { state ->
+                            if (state.currentDate == date) state.copy(streakDays = streak) else state
+                        }
+                    }
+            }
+        }
         if (dataJob?.isActive == true) return
         dataJob = viewModelScope.launchWithErrorFeedback("读取首页数据失败，请重试", {
             _uiState.update { state -> state.copy(dataError = it) }
@@ -151,6 +173,14 @@ class HomeViewModel(
                         calories = mealAgg?.calories ?: 0,
                         count = dayData.getMeal(mealKey).size
                     )
+                },
+                mealFoodSummaries = MealKey.entries.associateWith { mealKey ->
+                    dayData.getMeal(mealKey)
+                        .map { it.name.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .take(2)
+                        .joinToString("、")
                 }
             )
         }

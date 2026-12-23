@@ -61,4 +61,35 @@ class WeeklyViewModelTest {
         assertEquals(200, viewModel.uiState.value.caloriePoints.first().calories)
         assertEquals(previous.toString().substring(5), viewModel.uiState.value.caloriePoints.first().label)
     }
+
+    @Test
+    fun monthCalendar_supportsNavigationAndDateSelection() = runTest {
+        val records = MutableStateFlow<Map<String, DayRecords>>(emptyMap())
+        val repository = object : LocalStorageRepository by BackupManagerTest.FakeRepository() {
+            override fun getAllRecords() = records
+            override fun getRecordsByDateRange(startDate: String, endDate: String) =
+                records.map { it.filterKeys { k -> k in startDate..endDate } }
+        }
+        val viewModel = WeeklyViewModel(repository)
+        store.put("weeklyMonth", viewModel)
+        viewModel.loadData()
+        runCurrent()
+
+        val today = LocalDate.now()
+        assertNotNull(viewModel.uiState.value.monthCalendar)
+        assertFalse(viewModel.uiState.value.canGoNextMonth)
+        assertEquals(today.toString(), viewModel.uiState.value.selectedCalendarDate)
+
+        viewModel.prevMonth()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.canGoNextMonth)
+        val prevYm = java.time.YearMonth.from(today).minusMonths(1)
+        assertEquals(prevYm.year, viewModel.uiState.value.monthYear)
+        assertEquals(prevYm.monthValue, viewModel.uiState.value.monthNumber)
+
+        val customDate = prevYm.atDay(10).toString()
+        viewModel.selectCalendarDate(customDate)
+        runCurrent()
+        assertEquals(customDate, viewModel.uiState.value.selectedCalendarDate)
+    }
 }

@@ -3,12 +3,14 @@ package com.example.nutrition.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nutrition.domain.constants.NutrientConstants
+import com.example.nutrition.domain.model.DayRecords
 import com.example.nutrition.domain.model.FoodTemplate
 import com.example.nutrition.domain.model.MealKey
 import com.example.nutrition.domain.model.MealMicro
 import com.example.nutrition.domain.model.MealRecord
 import com.example.nutrition.domain.model.Resource
 import com.example.nutrition.domain.repository.LocalStorageRepository
+import com.example.nutrition.domain.usecase.Calculator
 import com.example.nutrition.domain.usecase.DailyGoal
 import com.example.nutrition.domain.usecase.DateUtils
 import com.example.nutrition.domain.usecase.FoodTemplateMapper
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -86,6 +89,9 @@ class RecordViewModel(
         // 食物模板
         val templates: List<FoodTemplate> = emptyList(),
         val templateSuggestions: List<FoodTemplate> = emptyList(),
+        val frequentFoods: List<Calculator.FrequentFood> = emptyList(),
+        val yesterdaySameMeal: List<MealRecord> = emptyList(),
+        val yesterdayMealCalories: Int = 0,
         val suppressSuggestions: Boolean = false,
         val dataError: String? = null,
         val templateError: String? = null
@@ -115,6 +121,8 @@ class RecordViewModel(
 
     private var recordsJob: Job? = null
     private var templatesJob: Job? = null
+    private var recentFoodsJob: Job? = null
+    private var yesterdayJob: Job? = null
 
     init {
         loadData()
@@ -154,6 +162,36 @@ class RecordViewModel(
                         _uiState.update { state ->
                             if (state.currentDate == date && state.currentMeal == meal) {
                                 state.copy(recordList = records, dataError = null, isLoadingRecords = false)
+                            } else state
+                        }
+                    }
+            }
+        }
+        if (recentFoodsJob?.isActive != true) {
+            recentFoodsJob = viewModelScope.launchWithErrorFeedback("", {}) {
+                val today = DateUtils.today()
+                val start = DateUtils.addDays(today, -14)
+                repository.getRecordsByDateRange(start, today)
+                    .catch { emit(emptyMap()) }
+                    .collect { records ->
+                        val top = Calculator.calcFrequentFoods(records, limit = 5)
+                        _uiState.update { it.copy(frequentFoods = top) }
+                    }
+            }
+        }
+        if (yesterdayJob?.isActive != true) {
+            yesterdayJob = viewModelScope.launchWithErrorFeedback("", {}) {
+                _uiState.map { it.currentDate to it.currentMeal }.distinctUntilChanged()
+                    .flatMapLatest { (date, meal) ->
+                        val prevDate = DateUtils.prevDay(date)
+                        repository.getDayRecords(prevDate)
+                            .catch { emit(DayRecords(prevDate)) }
+                            .map { Triple(date, meal, it.getMeal(meal)) }
+                    }.collect { (date, meal, records) ->
+                        val cal = Calculator.aggregateMeal(records).calories
+                        _uiState.update { state ->
+                            if (state.currentDate == date && state.currentMeal == meal) {
+                                state.copy(yesterdaySameMeal = records, yesterdayMealCalories = cal)
                             } else state
                         }
                     }
@@ -610,6 +648,76 @@ class RecordViewModel(
 
     fun clearTemplateSuggestions() {
         _uiState.update { it.copy(suppressSuggestions = true, templateSuggestions = emptyList()) }
+    }
+
+    // ==================== 极速记餐：最近常吃 & 复用昨日同餐 ====================
+
+    fun applyRecentFood(record: MealRecord) {
+        formRevision++
+        editingCreatedAt = null
+        val safeWeight = record.weightGrams.takeIf { it.isFinite() && it > 0.0 } ?: 100.0
+        val caloriesText = UnitConverter.formatForInput(record.calories)
+        _uiState.update {
+            it.copy(
+                foodName = record.name,
+                weight = UnitConverter.formatForInput(safeWeight),
+                calories = caloriesText,
+                kiloJoules = UnitConverter.caloriesToKiloJoules(caloriesText),
+                protein = if (record.protein > 0) UnitConverter.formatForInput(record.protein) else "",
+                fat = if (record.fat > 0) UnitConverter.formatForInput(record.fat) else "",
+                carbs = if (record.carbs > 0) UnitConverter.formatForInput(record.carbs) else "",
+                baseCalories = UnitConverter.formatForInput(record.calories / safeWeight * 100),
+                baseProtein = UnitConverter.formatForInput(record.protein / safeWeight * 100),
+                baseFat = UnitConverter.formatForInput(record.fat / safeWeight * 100),
+                baseCarbs = UnitConverter.formatForInput(record.carbs / safeWeight * 100),
+                formMicronutrients = record.micronutrients.map { mn ->
+                    val config = NutrientConstants.MICROS.find { cfg -> cfg.key == mn.key }
+                    FormMicro(
+                        key = mn.key,
+                        name = config?.name ?: mn.key,
+                        unit = config?.unit ?: "",
+                        value = UnitConverter.formatForInput(mn.value)
+                    )
+                },
+                baseFormMicronutrients = record.micronutrients.map { mn ->
+                    val config = NutrientConstants.MICROS.find { cfg -> cfg.key == mn.key }
+                    FormMicro(
+                        key = mn.key,
+                        name = config?.name ?: mn.key,
+                        unit = config?.unit ?: "",
+                        value = UnitConverter.formatForInput(mn.value / safeWeight * 100)
+                    )
+                },
+                editingId = null,
+                suppressSuggestions = true,
+                templateSuggestions = emptyList()
+            )
+        }
+    }
+
+    fun copyYesterdayMeal() {
+        val state = _uiState.value
+        val items = state.yesterdaySameMeal
+        if (items.isEmpty()) return
+        val targetDate = state.currentDate
+        val targetMeal = state.currentMeal
+
+        viewModelScope.launchWithErrorFeedback("复用失败，请重试", { sendEvent(UIEvent.ShowToast(it)) }) {
+            var copied = 0
+            for (item in items) {
+                val cloned = item.copy(
+                    id = UUID.randomUUID().toString(),
+                    createdAt = Instant.now().toString()
+                )
+                val result = repository.addRecord(targetDate, targetMeal, cloned)
+                if (result is Resource.Error) {
+                    sendEvent(UIEvent.ShowToast(result.message))
+                    return@launchWithErrorFeedback
+                }
+                copied++
+            }
+            sendEvent(UIEvent.ShowToast("已复用昨日${targetMeal.displayName}（${copied} 项）"))
+        }
     }
 
     // ==================== 重置表单 ====================

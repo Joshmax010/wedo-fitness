@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.IsoFields
 import java.time.temporal.TemporalAdjusters
 
@@ -84,6 +85,11 @@ class WeeklyViewModel(
         val nutrientRates: List<NutrientRateRow> = emptyList(),
         val microTable: List<MicroRow> = emptyList(),
         val insights: Calculator.WeeklyInsights = Calculator.WeeklyInsights(),
+        val monthYear: Int = LocalDate.now().year,
+        val monthNumber: Int = LocalDate.now().monthValue,
+        val canGoNextMonth: Boolean = false,
+        val monthCalendar: Calculator.MonthCalendarSummary? = null,
+        val selectedCalendarDate: String? = null,
         val reportText: String = "",
         val canGoNext: Boolean = false,
         val dataError: String? = null
@@ -96,12 +102,19 @@ class WeeklyViewModel(
     private var baseDate =
         LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
+    /** 当前月历基准月份 */
+    private var currentYearMonth: YearMonth = YearMonth.now()
+
     // ==================== 数据加载 ====================
 
     private var loadJob: Job? = null
+    private var monthJob: Job? = null
 
     fun loadData() {
         loadJob?.cancel()
+        if (monthJob?.isActive != true) {
+            loadMonthData()
+        }
         val monday = baseDate
         loadJob = viewModelScope.launchWithErrorFeedback("读取周报数据失败，请重试", { message ->
             _uiState.update { it.copy(dataError = message) }
@@ -217,6 +230,69 @@ class WeeklyViewModel(
             baseDate = nextMonday
             loadData()
         }
+    }
+
+    // ==================== 月度日历 ====================
+
+    fun loadMonthData() {
+        monthJob?.cancel()
+        val ym = currentYearMonth
+        val startDate = DateUtils.formatDate(ym.atDay(1))
+        val endDate = DateUtils.formatDate(ym.atEndOfMonth())
+        monthJob = viewModelScope.launchWithErrorFeedback("读取月度日历失败，请重试", { message ->
+            _uiState.update { it.copy(dataError = message) }
+        }) {
+            combine(
+                repository.getTargets(),
+                repository.getRecordsByDateRange(startDate, endDate)
+            ) { targets: NutritionTargets?, records: Map<String, DayRecords> ->
+                (targets ?: NutrientConstants.getDefaultTargets()) to records
+            }.collect { (targets, records) ->
+                val today = LocalDate.now()
+                val summary = Calculator.calcMonthCalendar(
+                    year = ym.year,
+                    month = ym.monthValue,
+                    allRecords = records,
+                    targets = targets,
+                    today = today
+                )
+                val todayStr = DateUtils.formatDate(today)
+                _uiState.update { state ->
+                    val keepSelected = state.selectedCalendarDate != null &&
+                        summary.days.any { it.dateStr == state.selectedCalendarDate }
+                    val defaultDate = when {
+                        keepSelected -> state.selectedCalendarDate
+                        ym == YearMonth.from(today) -> todayStr
+                        else -> summary.days.lastOrNull { it.calories > 0 }?.dateStr
+                            ?: summary.days.lastOrNull { it.status != Calculator.DayAttainment.FUTURE }?.dateStr
+                    }
+                    state.copy(
+                        monthYear = ym.year,
+                        monthNumber = ym.monthValue,
+                        canGoNextMonth = ym < YearMonth.from(today),
+                        monthCalendar = summary,
+                        selectedCalendarDate = defaultDate
+                    )
+                }
+            }
+        }
+    }
+
+    fun prevMonth() {
+        currentYearMonth = currentYearMonth.minusMonths(1)
+        loadMonthData()
+    }
+
+    fun nextMonth() {
+        val next = currentYearMonth.plusMonths(1)
+        if (next <= YearMonth.now()) {
+            currentYearMonth = next
+            loadMonthData()
+        }
+    }
+
+    fun selectCalendarDate(dateStr: String) {
+        _uiState.update { it.copy(selectedCalendarDate = dateStr) }
     }
 
     // ==================== 辅助方法 ====================

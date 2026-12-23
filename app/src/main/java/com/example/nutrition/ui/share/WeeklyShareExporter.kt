@@ -23,12 +23,20 @@ object WeeklyShareExporter {
 
     fun buildFileName(weekRange: String, style: ShareCardStyle): String {
         val safeRange = weekRange.replace(Regex("[^0-9A-Za-z._-]"), "_").trim('_')
-        val styleSlug = when (style) {
-            ShareCardStyle.APPLE_LIGHT -> "light"
-            ShareCardStyle.FOREST_POSTER -> "poster"
-            ShareCardStyle.DARK_MINIMAL -> "dark"
-        }
+        val styleSlug = styleSlug(style)
         return "WeDo_Weekly_${safeRange.ifBlank { "report" }}_$styleSlug.png"
+    }
+
+    fun buildDailyFileName(dateStr: String, style: ShareCardStyle): String {
+        val safeDate = dateStr.replace(Regex("[^0-9A-Za-z._-]"), "_").trim('_')
+        val styleSlug = styleSlug(style)
+        return "WeDo_Daily_${safeDate.ifBlank { "today" }}_$styleSlug.png"
+    }
+
+    private fun styleSlug(style: ShareCardStyle): String = when (style) {
+        ShareCardStyle.APPLE_LIGHT -> "light"
+        ShareCardStyle.FOREST_POSTER -> "poster"
+        ShareCardStyle.DARK_MINIMAL -> "dark"
     }
 
     /**
@@ -39,6 +47,15 @@ object WeeklyShareExporter {
         bitmap: Bitmap,
         style: ShareCardStyle,
         weekRange: String
+    ): Uri? = writeImageToCache(context, bitmap, buildFileName(weekRange, style))
+
+    /**
+     * 通用分享图缓存写入入口（供周报、今日打卡复用）
+     */
+    fun writeImageToCache(
+        context: Context,
+        bitmap: Bitmap,
+        fileName: String
     ): Uri? {
         return try {
             val dir = File(context.cacheDir, CACHE_SUBDIR).apply {
@@ -48,7 +65,7 @@ object WeeklyShareExporter {
             dir.listFiles()?.forEach { old ->
                 if (old.isFile) old.delete()
             }
-            val file = File(dir, buildFileName(weekRange, style))
+            val file = File(dir, fileName)
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }

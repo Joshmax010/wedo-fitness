@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -72,17 +73,21 @@ import com.example.nutrition.ui.charts.CaloriesLineChart
 import com.example.nutrition.ui.charts.NutrientBarChart
 import com.example.nutrition.ui.share.WeeklyShareData
 import com.example.nutrition.ui.motion.DirectionalSlideText
+import com.example.nutrition.ui.motion.FluidSegmentedTabs
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
 import com.example.nutrition.ui.motion.NumericTicker
 import com.example.nutrition.ui.motion.fluidPress
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
+import com.example.nutrition.ui.theme.BgTag
 import com.example.nutrition.ui.theme.Error
 import com.example.nutrition.ui.theme.Primary
+import com.example.nutrition.ui.theme.TextInverse
 import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
 import com.example.nutrition.ui.theme.TextPlaceholder
+import com.example.nutrition.ui.theme.Warning
 import com.example.nutrition.viewmodel.WeeklyViewModel
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -92,8 +97,14 @@ import kotlin.math.roundToInt
  *
  * 周切换栏 + 折线图 + 柱状图 + 周报摘要 + 达标率 + 微量表格
  */
+private enum class WeeklyMode(val label: String) {
+    WEEK("周报"),
+    MONTH("月历")
+}
+
 @Composable
 fun WeeklyScreen(
+    onNavigateToRecord: (String) -> Unit = {},
     viewModel: WeeklyViewModel = viewModel(
         factory = NutritionApp.appViewModelFactory { repo, _ -> WeeklyViewModel(repo) }
     )
@@ -105,6 +116,7 @@ fun WeeklyScreen(
     // 页面状态（单一 UiState）
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showShareSheet by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(WeeklyMode.WEEK) }
 
     LaunchedEffect(Unit) {
         viewModel.loadData()
@@ -122,7 +134,28 @@ fun WeeklyScreen(
                 .padding(com.example.nutrition.ui.navigation.LocalPageContentPadding.current)
         ) {
             com.example.nutrition.ui.navigation.PageTitle("周报", modifier = Modifier.padding(horizontal = 12.dp))
+            FluidSegmentedTabs(
+                items = WeeklyMode.entries,
+                selected = mode,
+                onSelect = { mode = it },
+                label = { it.label },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
             uiState.dataError?.let { DataLoadError(it, viewModel::loadData) }
+
+            if (mode == WeeklyMode.MONTH) {
+                MonthCalendarSection(
+                    year = uiState.monthYear,
+                    month = uiState.monthNumber,
+                    canGoNextMonth = uiState.canGoNextMonth,
+                    calendar = uiState.monthCalendar,
+                    selectedDate = uiState.selectedCalendarDate,
+                    onPrevMonth = viewModel::prevMonth,
+                    onNextMonth = viewModel::nextMonth,
+                    onSelectDate = viewModel::selectCalendarDate,
+                    onOpenRecord = onNavigateToRecord
+                )
+            } else {
             // ========== 周切换栏 ==========
             var weekDirection by remember { mutableIntStateOf(1) }
             WeekBar(
@@ -184,6 +217,7 @@ fun WeeklyScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
+            }
             }
         }
 
@@ -671,6 +705,311 @@ private fun TableCell(text: String, modifier: Modifier, isHeader: Boolean = fals
             fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
             color = if (isHeader) TextSecondary else TextPrimary
         )
+    }
+}
+
+// ==================== 月度达标绿点日历 ====================
+
+@Composable
+private fun MonthCalendarSection(
+    year: Int,
+    month: Int,
+    canGoNextMonth: Boolean,
+    calendar: Calculator.MonthCalendarSummary?,
+    selectedDate: String?,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onSelectDate: (String) -> Unit,
+    onOpenRecord: (String) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
+
+    // 月份切换栏
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val prevInteraction = remember { MutableInteractionSource() }
+        Text(
+            text = "‹",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = Primary,
+            modifier = Modifier
+                .fluidPress(pressedScale = 0.85f, interactionSource = prevInteraction)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(interactionSource = prevInteraction, indication = null, role = Role.Button) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPrevMonth()
+                }
+                .semantics { contentDescription = "上个月" }
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+        )
+        Text(
+            text = "$year 年 $month 月",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        val nextInteraction = remember { MutableInteractionSource() }
+        Text(
+            text = "›",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (canGoNextMonth) Primary else Primary.copy(alpha = 0.28f),
+            modifier = Modifier
+                .fluidPress(enabled = canGoNextMonth, pressedScale = 0.85f, interactionSource = nextInteraction)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(
+                    enabled = canGoNextMonth,
+                    interactionSource = nextInteraction,
+                    indication = null,
+                    role = Role.Button
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onNextMonth()
+                }
+                .semantics { contentDescription = "下个月" }
+                .padding(horizontal = 14.dp, vertical = 4.dp)
+        )
+    }
+
+    if (calendar == null) {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("正在加载月度日历…", fontSize = 13.sp, color = TextPlaceholder)
+        }
+        return
+    }
+
+    // 月度概览三列卡
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = BgCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MonthMetricCell("${calendar.recordedDays} 天", "已记录", Modifier.weight(1f))
+            MonthMetricCell("${calendar.achievedDays} 天", "热量达标", Modifier.weight(1f), accent = true)
+            MonthMetricCell(
+                if (calendar.avgRecordedCalories > 0) "${calendar.avgRecordedCalories}" else "—",
+                "记录日均 kcal",
+                Modifier.weight(1f)
+            )
+        }
+    }
+
+    // 日历网格卡片
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = BgCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                weekHeaders.forEach { label ->
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(label, fontSize = 11.sp, color = TextPlaceholder, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            val cells = buildList<Calculator.MonthCalendarDay?> {
+                repeat(calendar.leadingEmptyCells) { add(null) }
+                addAll(calendar.days)
+                val remainder = size % 7
+                if (remainder != 0) repeat(7 - remainder) { add(null) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                cells.chunked(7).forEach { week ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        week.forEach { day ->
+                            if (day == null) {
+                                Spacer(modifier = Modifier.weight(1f).height(38.dp))
+                            } else {
+                                val isSelected = day.dateStr == selectedDate
+                                val cellBg = when (day.status) {
+                                    Calculator.DayAttainment.ACHIEVED -> Primary
+                                    Calculator.DayAttainment.LOGGED_LOW -> Primary.copy(alpha = 0.22f)
+                                    Calculator.DayAttainment.OVER -> Warning.copy(alpha = 0.26f)
+                                    Calculator.DayAttainment.EMPTY -> BgTag
+                                    Calculator.DayAttainment.FUTURE -> BgMain.copy(alpha = 0.5f)
+                                }
+                                val cellText = when (day.status) {
+                                    Calculator.DayAttainment.ACHIEVED -> TextInverse
+                                    Calculator.DayAttainment.FUTURE -> TextPlaceholder.copy(alpha = 0.45f)
+                                    else -> TextPrimary
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(cellBg)
+                                        .then(
+                                            if (isSelected) Modifier.border(1.5.dp, TextPrimary, RoundedCornerShape(8.dp))
+                                            else Modifier
+                                        )
+                                        .clickable(enabled = day.status != Calculator.DayAttainment.FUTURE) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectDate(day.dateStr)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = day.dayOfMonth.toString(),
+                                            fontSize = 12.sp,
+                                            fontWeight = if (day.isToday || isSelected || day.status == Calculator.DayAttainment.ACHIEVED) FontWeight.Bold else FontWeight.Medium,
+                                            color = cellText,
+                                            style = TextStyle(fontFeatureSettings = "tnum")
+                                        )
+                                        if (day.isToday) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(3.5.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(if (day.status == Calculator.DayAttainment.ACHIEVED) TextInverse else Primary)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 图例
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CalendarLegend(Primary, "达标")
+                CalendarLegend(Primary.copy(alpha = 0.22f), "已记录")
+                CalendarLegend(Warning.copy(alpha = 0.26f), "超目标")
+                CalendarLegend(BgTag, "未记录")
+            }
+        }
+    }
+
+    // 选中日期详情卡片
+    val activeDay = calendar.days.find { it.dateStr == selectedDate }
+    if (activeDay != null) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = BgCard),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text(
+                        text = if (activeDay.isToday) "${activeDay.dateStr} · 今天" else activeDay.dateStr,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    if (activeDay.calories > 0) {
+                        val pStr = if (activeDay.protein % 1.0 == 0.0) activeDay.protein.toInt().toString() else String.format(java.util.Locale.US, "%.1f", activeDay.protein)
+                        val fStr = if (activeDay.fat % 1.0 == 0.0) activeDay.fat.toInt().toString() else String.format(java.util.Locale.US, "%.1f", activeDay.fat)
+                        val cStr = if (activeDay.carbs % 1.0 == 0.0) activeDay.carbs.toInt().toString() else String.format(java.util.Locale.US, "%.1f", activeDay.carbs)
+                        Text(
+                            text = "${activeDay.calories} kcal · 蛋白 ${pStr}g · 脂 ${fStr}g · 碳 ${cStr}g",
+                            fontSize = 11.5.sp,
+                            color = TextSecondary,
+                            style = TextStyle(fontFeatureSettings = "tnum")
+                        )
+                    } else {
+                        Text(
+                            text = "当日暂无饮食记录",
+                            fontSize = 11.5.sp,
+                            color = TextPlaceholder
+                        )
+                    }
+                }
+                val actionInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenRecord(activeDay.dateStr)
+                    },
+                    interactionSource = actionInteraction,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .height(34.dp)
+                        .fluidPress(pressedScale = 0.96f, interactionSource = actionInteraction)
+                ) {
+                    Text(
+                        text = if (activeDay.calories > 0) "查看 / 补录" else "去补录",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+}
+
+@Composable
+private fun MonthMetricCell(value: String, label: String, modifier: Modifier = Modifier, accent: Boolean = false) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (accent) Primary else TextPrimary,
+            style = TextStyle(fontFeatureSettings = "tnum")
+        )
+        Text(text = label, fontSize = 10.5.sp, color = TextPlaceholder)
+    }
+}
+
+@Composable
+private fun CalendarLegend(color: androidx.compose.ui.graphics.Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Text(text = label, fontSize = 10.sp, color = TextSecondary)
     }
 }
 

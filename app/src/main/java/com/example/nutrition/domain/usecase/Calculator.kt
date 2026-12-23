@@ -6,6 +6,7 @@ import com.example.nutrition.domain.model.MealKey
 import com.example.nutrition.domain.model.MealRecord
 import com.example.nutrition.domain.model.NutritionTargets
 import java.time.LocalDate
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -79,6 +80,40 @@ object Calculator {
         val weightDeltaKg: Double? = null,
         val badgeText: String = "",
         val comparisonText: String? = null
+    )
+
+    /** 最近常吃高频食物（快捷填入） */
+    data class FrequentFood(
+        val name: String,
+        val count: Int,
+        val sample: MealRecord
+    )
+
+    /** 月度日历单日达成状态 */
+    enum class DayAttainment { FUTURE, EMPTY, LOGGED_LOW, ACHIEVED, OVER }
+
+    /** 月度日历单日汇总 */
+    data class MonthCalendarDay(
+        val dateStr: String,
+        val dayOfMonth: Int,
+        val calories: Int,
+        val protein: Double,
+        val fat: Double,
+        val carbs: Double,
+        val mealCount: Int,
+        val status: DayAttainment,
+        val isToday: Boolean
+    )
+
+    /** 月度达标日历汇总 */
+    data class MonthCalendarSummary(
+        val year: Int,
+        val month: Int,
+        val leadingEmptyCells: Int,
+        val days: List<MonthCalendarDay>,
+        val recordedDays: Int,
+        val achievedDays: Int,
+        val avgRecordedCalories: Int
     )
 
     // ==================== 计算函数 ====================
@@ -380,6 +415,144 @@ object Calculator {
             weightDeltaKg = weightDeltaKg,
             badgeText = badgeText,
             comparisonText = comparisonText
+        )
+    }
+
+    /**
+     * 统计近期高频食物（按出现次数降序，次序相同则按最近记录时间降序）
+     */
+    fun calcFrequentFoods(
+        records: Map<String, DayRecords>,
+        limit: Int = 5
+    ): List<FrequentFood> {
+        data class Acc(
+            var count: Int,
+            val sample: MealRecord,
+            val latestDate: String,
+            val latestCreatedAt: String
+        )
+
+        val buckets = mutableMapOf<String, Acc>()
+        for ((dateStr, day) in records.entries.sortedByDescending { it.key }) {
+            val allMeals = MealKey.entries.flatMap { day.getMeal(it) }
+                .sortedByDescending { it.createdAt }
+            for (item in allMeals) {
+                val trimmed = item.name.trim()
+                if (trimmed.isEmpty() || !item.calories.isFinite() || item.calories <= 0.0) continue
+                val key = trimmed.lowercase(Locale.ROOT)
+                val existing = buckets[key]
+                if (existing == null) {
+                    buckets[key] = Acc(
+                        count = 1,
+                        sample = item.copy(name = trimmed),
+                        latestDate = dateStr,
+                        latestCreatedAt = item.createdAt
+                    )
+                } else {
+                    existing.count += 1
+                }
+            }
+        }
+
+        return buckets.values
+            .sortedWith(
+                compareByDescending<Acc> { it.count }
+                    .thenByDescending { it.latestDate }
+                    .thenByDescending { it.latestCreatedAt }
+            )
+            .take(limit.coerceAtLeast(0))
+            .map { FrequentFood(name = it.sample.name, count = it.count, sample = it.sample) }
+    }
+
+    /**
+     * 计算指定年月的达标绿点日历（周一为首列）
+     */
+    fun calcMonthCalendar(
+        year: Int,
+        month: Int,
+        allRecords: Map<String, DayRecords>,
+        targets: NutritionTargets,
+        today: LocalDate = LocalDate.now()
+    ): MonthCalendarSummary {
+        val firstDay = LocalDate.of(year, month, 1)
+        val leadingEmptyCells = firstDay.dayOfWeek.value - 1
+        val daysInMonth = firstDay.lengthOfMonth()
+
+        val days = (1..daysInMonth).map { dayOfMonth ->
+            val date = LocalDate.of(year, month, dayOfMonth)
+            val dateStr = DateUtils.formatDate(date)
+            val isToday = date == today
+            if (date.isAfter(today)) {
+                MonthCalendarDay(
+                    dateStr = dateStr,
+                    dayOfMonth = dayOfMonth,
+                    calories = 0,
+                    protein = 0.0,
+                    fat = 0.0,
+                    carbs = 0.0,
+                    mealCount = 0,
+                    status = DayAttainment.FUTURE,
+                    isToday = false
+                )
+            } else {
+                val dayData = allRecords[dateStr]
+                if (dayData == null) {
+                    MonthCalendarDay(
+                        dateStr = dateStr,
+                        dayOfMonth = dayOfMonth,
+                        calories = 0,
+                        protein = 0.0,
+                        fat = 0.0,
+                        carbs = 0.0,
+                        mealCount = 0,
+                        status = DayAttainment.EMPTY,
+                        isToday = isToday
+                    )
+                } else {
+                    val agg = aggregateDay(dayData)
+                    val mealCount = MealKey.entries.sumOf { dayData.getMeal(it).size }
+                    val status = when {
+                        agg.calories <= 0 -> DayAttainment.EMPTY
+                        else -> {
+                            val rate = calcAchievementRate(agg.calories.toDouble(), targets.calories)
+                            when {
+                                rate in 90.0..110.0 -> DayAttainment.ACHIEVED
+                                rate > 110.0 -> DayAttainment.OVER
+                                else -> DayAttainment.LOGGED_LOW
+                            }
+                        }
+                    }
+                    MonthCalendarDay(
+                        dateStr = dateStr,
+                        dayOfMonth = dayOfMonth,
+                        calories = agg.calories,
+                        protein = agg.protein,
+                        fat = agg.fat,
+                        carbs = agg.carbs,
+                        mealCount = mealCount,
+                        status = status,
+                        isToday = isToday
+                    )
+                }
+            }
+        }
+
+        val recordedDays = days.count { it.calories > 0 }
+        val achievedDays = days.count { it.status == DayAttainment.ACHIEVED }
+        val avgRecordedCalories = if (recordedDays > 0) {
+            (days.sumOf { it.calories }.toDouble() / recordedDays).roundToInt()
+        } else {
+            0
+        }
+
+        return MonthCalendarSummary(
+            year = year,
+            month = month,
+            leadingEmptyCells = leadingEmptyCells,
+            days = days,
+            recordedDays = recordedDays,
+            achievedDays = achievedDays,
+            avgRecordedCalories = avgRecordedCalories
         )
     }
 

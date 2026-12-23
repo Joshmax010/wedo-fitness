@@ -28,6 +28,7 @@ import com.example.nutrition.ui.navigation.formRevealModifier
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +77,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nutrition.NutritionApp
 import com.example.nutrition.domain.model.FoodTemplate
 import com.example.nutrition.domain.model.MealKey
+import com.example.nutrition.domain.model.MealRecord
+import com.example.nutrition.domain.usecase.Calculator
 import com.example.nutrition.domain.usecase.DateUtils
 import com.example.nutrition.ui.components.NutrientPicker
 import com.example.nutrition.ui.components.DateNavigationBar
@@ -206,6 +209,7 @@ fun RecordScreen(
                     formMicronutrients = uiState.formMicronutrients,
                     editingId = uiState.editingId,
                     templateSuggestions = uiState.templateSuggestions,
+                    frequentFoods = uiState.frequentFoods,
                     onNameInput = viewModel::onNameInput,
                     onWeightInput = viewModel::onWeightInput,
                     onCaloriesInput = viewModel::onCaloriesInput,
@@ -219,6 +223,7 @@ fun RecordScreen(
                     onSave = { viewModel.saveRecord() },
                     onCancelEdit = { viewModel.cancelEdit() },
                     onTemplateSelected = { viewModel.applyTemplate(it) },
+                    onQuickFill = { viewModel.applyRecentFood(it) },
                     modifier = formRevealModifier(editRequest).errorShake(shakeTrigger)
                 )
 
@@ -233,17 +238,43 @@ fun RecordScreen(
 
                 // ========== 记录列表 ==========
                 if (uiState.recordList.isEmpty() && uiState.dataError == null) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 18.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 12.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = if (uiState.isLoadingRecords) "正在读取记录…" else "暂无记录，开始录入第一餐吧",
                             fontSize = 13.sp,
                             color = TextPlaceholder
                         )
+                        if (!uiState.isLoadingRecords && uiState.yesterdaySameMeal.isNotEmpty()) {
+                            val haptic = LocalHapticFeedback.current
+                            val copyInteraction = remember { MutableInteractionSource() }
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.copyYesterdayMeal()
+                                },
+                                interactionSource = copyInteraction,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .fluidPress(pressedScale = 0.96f, interactionSource = copyInteraction)
+                            ) {
+                                Text(
+                                    text = "一键复用昨日${uiState.currentMeal.displayName}（${uiState.yesterdaySameMeal.size}项 · ${uiState.yesterdayMealCalories} kcal）",
+                                    fontSize = 12.sp,
+                                    color = Primary,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 } else {
                     Column(
@@ -333,6 +364,7 @@ private fun FormCard(
     formMicronutrients: List<RecordViewModel.FormMicro>,
     editingId: String?,
     templateSuggestions: List<FoodTemplate>,
+    frequentFoods: List<Calculator.FrequentFood>,
     onNameInput: (String) -> Unit,
     onWeightInput: (String) -> Unit,
     onCaloriesInput: (String) -> Unit,
@@ -346,6 +378,7 @@ private fun FormCard(
     onSave: () -> Unit,
     onCancelEdit: () -> Unit,
     onTemplateSelected: (FoodTemplate) -> Unit,
+    onQuickFill: (MealRecord) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -375,6 +408,53 @@ private fun FormCard(
                 color = if (isEditing) Primary else TextPrimary,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
+
+            // 最近常吃快捷填入胶囊（仅新增态且有历史记录时显示）
+            if (!isEditing && frequentFoods.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "常吃",
+                        fontSize = 10.5.sp,
+                        color = TextPlaceholder,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    frequentFoods.forEach { food ->
+                        val chipInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .fluidPress(pressedScale = 0.94f, interactionSource = chipInteraction)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Primary.copy(alpha = 0.10f))
+                                .clickable(
+                                    interactionSource = chipInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onQuickFill(food.sample)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = food.name,
+                                fontSize = 11.sp,
+                                color = Primary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
 
             // 第一行：食物名称 + 克重（带模板自动补全）
             Column {

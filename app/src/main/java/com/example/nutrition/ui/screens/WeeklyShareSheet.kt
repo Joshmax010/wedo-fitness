@@ -1,5 +1,6 @@
 package com.example.nutrition.ui.screens
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nutrition.ui.motion.FluidSegmentedTabs
 import com.example.nutrition.ui.motion.fluidPress
+import com.example.nutrition.ui.share.DailyShareCardRenderer
+import com.example.nutrition.ui.share.DailyShareData
 import com.example.nutrition.ui.share.ShareCardStyle
 import com.example.nutrition.ui.share.WeeklyShareCardRenderer
 import com.example.nutrition.ui.share.WeeklyShareData
@@ -70,12 +73,49 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 周报分享预览弹窗 —— 支持 3 套样式切换、保存相册、一键分享给微信/QQ等平台
+ * 周报分享预览弹窗
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeeklyShareSheet(
     data: WeeklyShareData,
+    onDismissRequest: () -> Unit
+) {
+    ShareImagePreviewSheet(
+        title = "周报分享图",
+        cacheKey = data,
+        fileNameBuilder = { style -> WeeklyShareExporter.buildFileName(data.weekRange, style) },
+        renderBitmap = { ctx, style -> WeeklyShareCardRenderer.render(ctx, data, style) },
+        onDismissRequest = onDismissRequest
+    )
+}
+
+/**
+ * 首页今日打卡分享预览弹窗
+ */
+@Composable
+fun DailyShareSheet(
+    data: DailyShareData,
+    onDismissRequest: () -> Unit
+) {
+    ShareImagePreviewSheet(
+        title = "今日打卡分享图",
+        cacheKey = data,
+        fileNameBuilder = { style -> WeeklyShareExporter.buildDailyFileName(data.dateStr, style) },
+        renderBitmap = { ctx, style -> DailyShareCardRenderer.render(ctx, data, style) },
+        onDismissRequest = onDismissRequest
+    )
+}
+
+/**
+ * 通用分享图片预览弹窗 —— 支持 3 套样式切换、保存相册、调起系统分享（微信/朋友圈/QQ等）
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShareImagePreviewSheet(
+    title: String,
+    cacheKey: Any,
+    fileNameBuilder: (ShareCardStyle) -> String,
+    renderBitmap: (Context, ShareCardStyle) -> Bitmap,
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
@@ -89,9 +129,8 @@ fun WeeklyShareSheet(
     }
     var isExporting by remember { mutableStateOf(false) }
 
-    // 按样式缓存离屏渲染的 Bitmap，弹窗关闭时统一释放
-    val bitmapCache = remember(data) { mutableStateMapOf<ShareCardStyle, Bitmap>() }
-    DisposableEffect(data) {
+    val bitmapCache = remember(cacheKey) { mutableStateMapOf<ShareCardStyle, Bitmap>() }
+    DisposableEffect(cacheKey) {
         onDispose {
             bitmapCache.values.forEach { bmp ->
                 if (!bmp.isRecycled) bmp.recycle()
@@ -100,10 +139,10 @@ fun WeeklyShareSheet(
         }
     }
 
-    LaunchedEffect(data, selectedStyle) {
+    LaunchedEffect(cacheKey, selectedStyle) {
         if (!bitmapCache.containsKey(selectedStyle)) {
             val rendered = withContext(Dispatchers.Default) {
-                WeeklyShareCardRenderer.render(context.applicationContext, data, selectedStyle)
+                renderBitmap(context.applicationContext, selectedStyle)
             }
             bitmapCache[selectedStyle] = rendered
         }
@@ -124,14 +163,13 @@ fun WeeklyShareSheet(
                 .padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 顶部标题栏
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "周报分享图",
+                    text = title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
@@ -151,7 +189,6 @@ fun WeeklyShareSheet(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 样式切换栏
             FluidSegmentedTabs(
                 items = ShareCardStyle.entries,
                 selected = selectedStyle,
@@ -162,7 +199,6 @@ fun WeeklyShareSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 预览区域（9:16 比例自适应，避免挤压底部按钮）
             Box(
                 modifier = Modifier
                     .heightIn(min = 240.dp, max = 420.dp)
@@ -175,7 +211,7 @@ fun WeeklyShareSheet(
                 if (currentBitmap != null && !currentBitmap.isRecycled) {
                     Image(
                         bitmap = currentBitmap.asImageBitmap(),
-                        contentDescription = "周报分享图预览",
+                        contentDescription = "$title 预览",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -190,7 +226,6 @@ fun WeeklyShareSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 底部操作按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -203,7 +238,7 @@ fun WeeklyShareSheet(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isExporting = true
                         scope.launch {
-                            val fileName = WeeklyShareExporter.buildFileName(data.weekRange, selectedStyle)
+                            val fileName = fileNameBuilder(selectedStyle)
                             val result = withContext(Dispatchers.IO) {
                                 WeeklyShareExporter.saveImageToGallery(context.applicationContext, bmp, fileName)
                             }
@@ -242,11 +277,10 @@ fun WeeklyShareSheet(
                         isExporting = true
                         scope.launch {
                             val uri = withContext(Dispatchers.IO) {
-                                WeeklyShareExporter.writeShareImageToCache(
+                                WeeklyShareExporter.writeImageToCache(
                                     context = context.applicationContext,
                                     bitmap = bmp,
-                                    style = selectedStyle,
-                                    weekRange = data.weekRange
+                                    fileName = fileNameBuilder(selectedStyle)
                                 )
                             }
                             isExporting = false

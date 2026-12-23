@@ -23,9 +23,9 @@
 在这个充满广告、社交绑定与订阅制的时代，WeDo 坚持回归记账与记录的本质——**轻快、优雅、不打扰、数据完全属于你自己**。无需注册账号，没有开屏广告，核心功能在完全断网的环境下也能流畅运行。你可以轻松按餐次记录每一餐的热量与三大营养素，实时对照每日目标，追踪长期体重与代谢变化趋势。
 
 <p align="center">
-  <a href="https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.6/wedo-fitness-v0.2.6.apk"><strong>📦 下载最新安装包 v0.2.6</strong></a>
+  <a href="https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk"><strong>📦 下载最新安装包 v0.2.7</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.6">版本更新日志</a>
+  <a href="https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.7">版本更新日志</a>
   &nbsp;·&nbsp;
   <a href="#english">English Documentation</a>
 </p>
@@ -36,18 +36,24 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="20%"><b>总览仪表盘</b></td>
-    <td align="center" width="20%"><b>WeDo 品牌面板</b></td>
-    <td align="center" width="20%"><b>紧凑记餐与编辑态</b></td>
-    <td align="center" width="20%"><b>周报分享图</b></td>
-    <td align="center" width="20%"><b>设置与品牌门户</b></td>
+    <td align="center" width="33%"><b>总览仪表盘</b></td>
+    <td align="center" width="33%"><b>紧凑记餐与编辑态</b></td>
+    <td align="center" width="33%"><b>月度达标绿点日历</b></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/home.png" alt="首页总览"></td>
-    <td><img src="docs/screenshots/brand_panel.png" alt="品牌面板"></td>
     <td><img src="docs/screenshots/record.png" alt="记餐与编辑态"></td>
+    <td><img src="docs/screenshots/month_calendar.png" alt="月度达标日历"></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><b>今日打卡分享图</b></td>
+    <td align="center" width="33%"><b>周报分享海报</b></td>
+    <td align="center" width="33%"><b>WeDo 品牌面板</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/daily_share.png" alt="今日打卡分享图"></td>
     <td><img src="docs/screenshots/weekly_share.png" alt="周报分享图"></td>
-    <td><img src="docs/screenshots/settings.png" alt="设置门户"></td>
+    <td><img src="docs/screenshots/brand_panel.png" alt="品牌面板"></td>
   </tr>
 </table>
 
@@ -57,12 +63,12 @@
 
 - 🍏 **100% 本地优先，坚守隐私底线**  
   无账号体系、零云端遥测、绝不上传任何个人健康隐私数据。所有饮食与身体记录完全存储在手机本地 SQLite (Room) 数据库中，卸载前可随时导出完整备份。
-- ⚡ **零阻断流畅记餐，即点即存**  
-  录入食物无需面对繁琐的确认弹窗；支持 kcal / kJ 双向实时换算，输入克重自动折算实际摄入，自带 200 余种常见食材库与智能联想补全。
+- ⚡ **极速流畅记餐，即点即存**  
+  录入食物无需面对繁琐的确认弹窗；支持 **「最近常吃」快捷胶囊**一键填充与 **「一键复用昨日同餐」**整餐复制，内置 kcal / kJ 双向实时换算、克重自动折算与 200 余种常见食材库智能联想。
 - 🎨 **现代 Material 3 质感重塑**  
   自然光影微浮雕卡片架构、活力高饱和营养色谱（蛋白质靛蓝、脂肪暖橙、碳水翠绿）、流体圆角胶囊滑动 Tab 与触感弹性微交互，让日常记录成为一种享受。
-- 📊 **多维趋势与高颜值分享海报**  
-  7 日营养趋势折线图与分组柱状图、连续打卡天数与环比变化、身体成分追踪（体重、体脂率、肌肉量）及 Mifflin-St Jeor 代谢计算器；内置 **极简白卡 / 森林海报 / 暗夜极简** 3 套 `1080×1920` 周报分享图片，支持一键分享到微信、朋友圈、QQ 或保存相册。
+- 📊 **多维趋势、月度热力日历与双端分享海报**  
+  7 日营养趋势折线图与分组柱状图、**月度达标绿点日历**、连续打卡天数与环比变化、身体成分追踪及 Mifflin-St Jeor 代谢计算器；**首页今日打卡**与**周报统计**均内置 **极简白卡 / 森林海报 / 暗夜极简** 3 套 `1080×1920` 分享图片，支持一键分享到微信、朋友圈、QQ 或保存相册。
 - 📦 **纯粹透明的 JSON 自由冷备份**  
   明文可读的标准 JSON 格式，导入前提供完整数据项预览与差异确认，换机迁移零门槛，数据绝对自由。
 - 🔄 **轻如鸿毛的静默版本更新**  
@@ -74,10 +80,10 @@
 
 | 模块 | 核心功能 |
 | :--- | :--- |
-| **总览仪表盘** | 当日热量达成圆环、差值清晰表意、三大宏量营养素进度条、四餐热量分布卡片，支持左右手势切换日期与日历跳转 |
-| **饮食录入** | 早餐、午餐、晚餐、加餐四餐独立切换；智能根据当前系统时间推测餐次；食物名称自动补全与克重换算；历史卡片支持左滑快捷删除 |
+| **总览仪表盘** | 当日热量达成圆环、差值清晰表意、三大宏量营养素进度条、四餐热量分布卡片，支持日期切换、日历跳转及一键生成 3 样式 **今日打卡分享图** |
+| **饮食录入** | 四餐独立切换、智能推测餐次、「最近常吃」一键填充、空餐次「一键复用昨日同餐」、自动补全与克重换算；历史卡片左滑删除、编辑态高亮标注 |
 | **食物库与标签** | 内置 200+ 常见食材营养数据，支持自定义食物模板、多标签快捷分类与模糊搜索筛选 |
-| **周报统计** | 自然周（周一至周日）热量走势折线图与营养素柱状图、连续打卡天数、环比上周变化与体重联动；支持复制纯文本及生成 3 套样式高清分享图直发微信 / 朋友圈 / QQ 或保存相册 |
+| **周报与月历** | **周报 / 月历**双视图切换：自然周折线图与柱状图、连续打卡天数、环比与体重联动、3 套高清分享图；月度达标绿点日历点击查看明细并直达补录 |
 | **身体档案与代谢** | 记录体重、体脂率与肌肉量并绘制长期趋势；根据性别、年龄、身高、体重与活动系数科学推算 BMR 与 TDEE |
 | **外观与偏好** | 深度适配浅色模式、深色模式与跟随系统；微量营养素默认智能折叠收起，按需一键展开 |
 | **数据管理** | JSON 格式冷备份导出至剪贴板，支持导入前全量内容预览，兼容历史版本数据格式 |
@@ -88,11 +94,11 @@
 
 ### 最新版本信息
 
-- **当前版本**：`0.2.6`（versionCode `14`）
-- **安装包大小**：约 `2.15 MB`（无臃肿第三方依赖）
+- **当前版本**：`0.2.7`（versionCode `15`）
+- **安装包大小**：约 `2.18 MB`（无臃肿第三方依赖）
 - **系统要求**：Android 8.0（API 26）及以上
-- **下载地址**：[wedo-fitness-v0.2.6.apk](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.6/wedo-fitness-v0.2.6.apk)
-- **SHA-256 校验码**：`b166deec5516ff8b0f3e3fcfc0a7686c18313e9900ad42fc0287c3c90734d54e`
+- **下载地址**：[wedo-fitness-v0.2.7.apk](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk)
+- **SHA-256 校验码**：`839586218cb91d5ff50257c008956dc98105217d831af8dae3cd9df2f2fed3da`
 
 ### 安装与升级说明
 
@@ -193,16 +199,16 @@ In an era crowded with account paywalls, trackers, and subscription popups, WeDo
 ### Key Highlights
 
 - **100% Local-First & Zero Telemetry**: All nutrition records, body composition logs, and templates stay strictly on your local device inside a Room (SQLite) database.
-- **Frictionless Logging**: Instant meal recording with zero blocking popups. Features automatic bidirectional conversion between kcal and kJ, intelligent weight-based nutrient recalculation, and a preloaded catalog of 200+ foods.
+- **Frictionless Quick Logging**: Instant meal recording with zero blocking popups, **Recent Frequent Foods** one-tap quick-fill chips, **Copy Yesterday's Same Meal**, automatic kcal/kJ conversion, weight-based recalculation, and 200+ preloaded foods.
 - **Material 3 Craftsmanship**: Floating ambient card depth, vibrant nutrient color-coding (Indigo for Protein, Amber for Fat, Emerald for Carbs), fluid pill slider tabs, and tactile spring haptics.
-- **Scientific Insights & Shareable Weekly Cards**: Natural-week caloric trend lines and grouped nutrient bar charts, streak tracking, week-over-week comparison, body composition tracking (weight, body fat percentage, muscle mass), BMR/TDEE calculations via Mifflin-St Jeor, and 3-style `1080×1920` weekly report share posters (Minimal Light / Forest Poster / Dark Minimal) for WeChat, Moments, QQ, and gallery export.
+- **Scientific Insights, Monthly Calendar & Share Posters**: Weekly caloric/macro charts, **monthly attainment heatmap calendar**, streak tracking, week-over-week comparison, body composition tracking, BMR/TDEE via Mifflin-St Jeor, and 3-style `1080×1920` share posters for both **Daily Check-in** and **Weekly Reports** (Minimal Light / Forest Poster / Dark Minimal).
 - **Transparent JSON Backup**: Plain human-readable JSON export to clipboard and comprehensive preview before restore.
 - **Minimalist Update Indicator**: Zero-dependency silent update probe via GitHub Pages and GitHub API. Displays an unobtrusive green dot badge on the brand capsule, accompanied by a complete offline privacy toggle in settings.
 
 ### Download
 
-- **Latest Release**: [v0.2.6 APK Download](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.6/wedo-fitness-v0.2.6.apk) (~2.15 MB)
-- **SHA-256**: `b166deec5516ff8b0f3e3fcfc0a7686c18313e9900ad42fc0287c3c90734d54e`
+- **Latest Release**: [v0.2.7 APK Download](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk) (~2.18 MB)
+- **SHA-256**: `839586218cb91d5ff50257c008956dc98105217d831af8dae3cd9df2f2fed3da`
 
 ### Tech Stack
 

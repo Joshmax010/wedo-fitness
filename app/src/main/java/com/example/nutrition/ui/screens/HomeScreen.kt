@@ -29,7 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,8 @@ import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
 import com.example.nutrition.ui.motion.NumericTicker
 import com.example.nutrition.ui.motion.fluidPress
+import com.example.nutrition.ui.share.DailyShareData
+import com.example.nutrition.ui.share.DailyShareMeal
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.CarbsColor
@@ -79,6 +83,7 @@ fun HomeScreen(
 ) {
     // 页面状态（单一 UiState）
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showDailyShare by remember { mutableStateOf(false) }
 
     // 首次加载
     LaunchedEffect(Unit) {
@@ -163,6 +168,7 @@ fun HomeScreen(
                         gapLabel = uiState.ringGapLabel,
                         targetCalories = uiState.targetCalories,
                         currentCalories = uiState.meals.sumOf { it.calories },
+                        onShareClick = { showDailyShare = true },
                         modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
                     )
                 }
@@ -267,6 +273,33 @@ fun HomeScreen(
                 }
             }
         }
+
+        if (showDailyShare && uiState.hasData) {
+            val dailyShareData = remember(uiState) {
+                DailyShareData(
+                    dateStr = uiState.currentDate,
+                    totalCalories = uiState.meals.sumOf { it.calories },
+                    targetCalories = uiState.targetCalories,
+                    percent = uiState.ringPercent,
+                    gapLabel = uiState.ringGapLabel,
+                    gapAbsText = "${uiState.ringCenterText} kcal",
+                    streakDays = uiState.streakDays,
+                    macros = uiState.macros,
+                    meals = uiState.meals.map { meal ->
+                        DailyShareMeal(
+                            name = meal.key.displayName,
+                            calories = meal.calories,
+                            count = meal.count,
+                            summary = uiState.mealFoodSummaries[meal.key].orEmpty()
+                        )
+                    }
+                )
+            }
+            DailyShareSheet(
+                data = dailyShareData,
+                onDismissRequest = { showDailyShare = false }
+            )
+        }
     }
 }
 
@@ -327,27 +360,53 @@ private fun RingCard(
     gapLabel: String,
     targetCalories: Double,
     currentCalories: Int,
+    onShareClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val shareInteraction = remember { MutableInteractionSource() }
     DashboardCard(modifier = modifier) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            RingProgress(
-                percent = percent,
-                centerText = centerText,
-                subText = "kcal · $gapLabel",
-                size = 156.dp,
-                strokeWidth = 10.dp
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .fluidPress(pressedScale = 0.94f, interactionSource = shareInteraction)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Primary.copy(alpha = 0.12f))
+                    .clickable(interactionSource = shareInteraction, indication = null) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShareClick()
+                    }
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
-                RingLabel(value = "${currentCalories} kcal", numericValue = currentCalories.toDouble(), label = "已摄入 · ${percent.toInt()}%")
-                RingLabel(value = "${targetCalories.toInt()} kcal", numericValue = targetCalories, label = "每日目标")
+                Text(
+                    text = "分享打卡",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                RingProgress(
+                    percent = percent,
+                    centerText = centerText,
+                    subText = "kcal · $gapLabel",
+                    size = 156.dp,
+                    strokeWidth = 10.dp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    RingLabel(value = "${currentCalories} kcal", numericValue = currentCalories.toDouble(), label = "已摄入 · ${percent.toInt()}%")
+                    RingLabel(value = "${targetCalories.toInt()} kcal", numericValue = targetCalories, label = "每日目标")
+                }
             }
         }
     }
