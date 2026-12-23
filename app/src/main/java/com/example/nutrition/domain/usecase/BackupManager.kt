@@ -56,6 +56,7 @@ class BackupManager(
     // ==================== 结果数据类 ====================
 
     data class ExportResult(val success: Boolean, val json: String, val error: String)
+    data class CsvExportResult(val success: Boolean, val csv: String, val recordCount: Int, val error: String)
     data class ValidationResult(val valid: Boolean, val error: String)
     data class PreviewResult(val valid: Boolean, val error: String, val preview: BackupPreview?)
     data class ImportResult(val success: Boolean, val error: String, val summary: String)
@@ -141,6 +142,67 @@ class BackupManager(
             throw e
         } catch (e: Exception) {
             ExportResult(false, "", "读取备份数据失败，请重试")
+        }
+    }
+
+    /**
+     * 导出全部饮食记录为 UTF-8 BOM CSV 表格（Excel 打开中文不乱码）
+     */
+    suspend fun exportCsv(): CsvExportResult {
+        return try {
+            val records = repository.getAllRecords().first()
+            val totalCount = records.values.sumOf { day ->
+                MealKey.entries.sumOf { day.getMeal(it).size }
+            }
+            if (totalCount == 0) {
+                return CsvExportResult(false, "", 0, "暂无饮食记录可导出")
+            }
+            CsvExportResult(true, generateCsv(records), totalCount, "")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            CsvExportResult(false, "", 0, "读取饮食记录失败，请重试")
+        }
+    }
+
+    companion object {
+        fun generateCsv(records: Map<String, DayRecords>): String {
+            val sb = StringBuilder()
+            // UTF-8 BOM，确保 Windows Excel 直接双击不乱码
+            sb.append('\uFEFF')
+            sb.appendLine("日期,餐次,食物名称,克重(g),热量(kcal),蛋白质(g),脂肪(g),碳水(g),微量营养素")
+            for ((dateStr, day) in records.entries.sortedBy { it.key }) {
+                for (mealKey in MealKey.entries) {
+                    for (item in day.getMeal(mealKey)) {
+                        val microSummary = item.micronutrients.joinToString("; ") { mn ->
+                            val cfg = NutrientConstants.MICROS.find { it.key == mn.key }
+                            val name = cfg?.name ?: mn.key
+                            val unit = cfg?.unit.orEmpty()
+                            "$name=${UnitConverter.formatNutrient(mn.value)}$unit"
+                        }
+                        sb.appendLine(
+                            listOf(
+                                dateStr,
+                                mealKey.displayName,
+                                item.name.ifBlank { "未命名" },
+                                UnitConverter.formatNutrient(item.weightGrams),
+                                UnitConverter.formatNutrient(item.calories),
+                                UnitConverter.formatNutrient(item.protein),
+                                UnitConverter.formatNutrient(item.fat),
+                                UnitConverter.formatNutrient(item.carbs),
+                                microSummary
+                            ).joinToString(",") { escapeCsv(it) }
+                        )
+                    }
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun escapeCsv(raw: String): String {
+            val needsQuote = raw.contains(',') || raw.contains('"') || raw.contains('\n') || raw.contains('\r')
+            if (!needsQuote) return raw
+            return "\"${raw.replace("\"", "\"\"")}\""
         }
     }
 

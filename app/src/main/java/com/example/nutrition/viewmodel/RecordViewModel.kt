@@ -2,9 +2,11 @@ package com.example.nutrition.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.nutrition.data.local.MealComboRepository
 import com.example.nutrition.domain.constants.NutrientConstants
 import com.example.nutrition.domain.model.DayRecords
 import com.example.nutrition.domain.model.FoodTemplate
+import com.example.nutrition.domain.model.MealCombo
 import com.example.nutrition.domain.model.MealKey
 import com.example.nutrition.domain.model.MealMicro
 import com.example.nutrition.domain.model.MealRecord
@@ -45,7 +47,8 @@ import java.util.UUID
  * 一次性事件（Toast）经 Channel 发送，写操作结果经 Resource 反馈
  */
 class RecordViewModel(
-    private val repository: LocalStorageRepository
+    private val repository: LocalStorageRepository,
+    private val comboStore: MealComboRepository? = null
 ) : ViewModel() {
 
     // ==================== 表单微量营养素行 ====================
@@ -90,6 +93,7 @@ class RecordViewModel(
         val templates: List<FoodTemplate> = emptyList(),
         val templateSuggestions: List<FoodTemplate> = emptyList(),
         val frequentFoods: List<Calculator.FrequentFood> = emptyList(),
+        val combos: List<MealCombo> = emptyList(),
         val yesterdaySameMeal: List<MealRecord> = emptyList(),
         val yesterdayMealCalories: Int = 0,
         val suppressSuggestions: Boolean = false,
@@ -123,6 +127,7 @@ class RecordViewModel(
     private var templatesJob: Job? = null
     private var recentFoodsJob: Job? = null
     private var yesterdayJob: Job? = null
+    private var combosJob: Job? = null
 
     init {
         loadData()
@@ -195,6 +200,13 @@ class RecordViewModel(
                             } else state
                         }
                     }
+            }
+        }
+        if (comboStore != null && combosJob?.isActive != true) {
+            combosJob = viewModelScope.launch {
+                comboStore.combos.collect { list ->
+                    _uiState.update { it.copy(combos = list) }
+                }
             }
         }
     }
@@ -718,6 +730,55 @@ class RecordViewModel(
             }
             sendEvent(UIEvent.ShowToast("已复用昨日${targetMeal.displayName}（${copied} 项）"))
         }
+    }
+
+    // ==================== 组合餐 / 套餐 ====================
+
+    fun saveCurrentMealAsCombo(rawName: String) {
+        val store = comboStore ?: return
+        val name = rawName.trim()
+        if (name.isEmpty()) {
+            sendEvent(UIEvent.ShowToast("请输入套餐名称"))
+            return
+        }
+        val items = _uiState.value.recordList
+        if (items.isEmpty()) {
+            sendEvent(UIEvent.ShowToast("当前餐次暂无记录可保存"))
+            return
+        }
+        val snapshot = items.map { it.copy(id = UUID.randomUUID().toString()) }
+        store.saveCombo(name, snapshot)
+        sendEvent(UIEvent.ShowToast("已保存套餐「$name」"))
+    }
+
+    fun applyCombo(combo: MealCombo) {
+        val state = _uiState.value
+        val items = combo.items
+        if (items.isEmpty()) return
+        val targetDate = state.currentDate
+        val targetMeal = state.currentMeal
+
+        viewModelScope.launchWithErrorFeedback("录入套餐失败，请重试", { sendEvent(UIEvent.ShowToast(it)) }) {
+            var copied = 0
+            for (item in items) {
+                val cloned = item.copy(
+                    id = UUID.randomUUID().toString(),
+                    createdAt = Instant.now().toString()
+                )
+                val result = repository.addRecord(targetDate, targetMeal, cloned)
+                if (result is Resource.Error) {
+                    sendEvent(UIEvent.ShowToast(result.message))
+                    return@launchWithErrorFeedback
+                }
+                copied++
+            }
+            sendEvent(UIEvent.ShowToast("已录入套餐「${combo.name}」（${copied} 项）"))
+        }
+    }
+
+    fun deleteCombo(comboId: String) {
+        comboStore?.deleteCombo(comboId)
+        sendEvent(UIEvent.ShowToast("已删除套餐"))
     }
 
     // ==================== 重置表单 ====================

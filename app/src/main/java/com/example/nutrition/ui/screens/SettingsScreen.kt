@@ -1,19 +1,22 @@
 package com.example.nutrition.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.painterResource
 import com.example.nutrition.BuildConfig
 import com.example.nutrition.R
-import kotlinx.coroutines.launch
 import com.example.nutrition.ui.components.ObserveUiEvents
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -166,13 +169,79 @@ fun SettingsScreen(
                     FeaturesCard(onTemplates = onNavigateToTemplates, onBodyStats = onNavigateToBodyStats)
                     val appearance = LocalAppearance.current
                     val updateManager = remember(context) { com.example.nutrition.updater.UpdateManager.getInstance(context) }
+                    var dailyReminder by remember {
+                        mutableStateOf(com.example.nutrition.reminder.ReminderScheduler.isDailyStreakEnabled(context))
+                    }
+                    var weeklyReminder by remember {
+                        mutableStateOf(com.example.nutrition.reminder.ReminderScheduler.isWeeklyReportEnabled(context))
+                    }
+                    var pendingReminderTarget by remember { mutableStateOf<String?>(null) }
+                    val notifPermissionLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission()
+                    ) { granted ->
+                        if (granted) {
+                            when (pendingReminderTarget) {
+                                "daily" -> {
+                                    dailyReminder = true
+                                    com.example.nutrition.reminder.ReminderScheduler.setDailyStreakEnabled(context, true)
+                                    Toast.makeText(context, "已开启防断签提醒", Toast.LENGTH_SHORT).show()
+                                }
+                                "weekly" -> {
+                                    weeklyReminder = true
+                                    com.example.nutrition.reminder.ReminderScheduler.setWeeklyReportEnabled(context, true)
+                                    Toast.makeText(context, "已开启周报提醒", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        } else {
+                            Toast.makeText(context, "未授予通知权限，提醒未开启", Toast.LENGTH_SHORT).show()
+                        }
+                        pendingReminderTarget = null
+                    }
+                    fun toggleReminder(target: String, enabled: Boolean) {
+                        if (!enabled) {
+                            if (target == "daily") {
+                                dailyReminder = false
+                                com.example.nutrition.reminder.ReminderScheduler.setDailyStreakEnabled(context, false)
+                            } else {
+                                weeklyReminder = false
+                                com.example.nutrition.reminder.ReminderScheduler.setWeeklyReportEnabled(context, false)
+                            }
+                            return
+                        }
+                        val needsPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED
+                        if (needsPerm) {
+                            pendingReminderTarget = target
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else if (target == "daily") {
+                            dailyReminder = true
+                            com.example.nutrition.reminder.ReminderScheduler.setDailyStreakEnabled(context, true)
+                        } else {
+                            weeklyReminder = true
+                            com.example.nutrition.reminder.ReminderScheduler.setWeeklyReportEnabled(context, true)
+                        }
+                    }
+
                     SettingsMenuCard("偏好与显示") {
                         DataRow("外观", appearance.mode.label) { showAppearance = true }
                         SwitchRow(
                             title = "显示微量营养素",
-                            subtitle = "在首页、记录页及周报中展开微量营养素明细",
+                            subtitle = "在首页、记录页及趋势周报中展开微量营养素明细",
                             checked = appearance.showMicronutrients,
                             onCheckedChange = { appearance.updateShowMicronutrients(it) }
+                        )
+                        SwitchRow(
+                            title = "防断签提醒",
+                            subtitle = "每晚 21:00，仅当日未记录任何饮食时温和提醒",
+                            checked = dailyReminder,
+                            onCheckedChange = { toggleReminder("daily", it) }
+                        )
+                        SwitchRow(
+                            title = "周报生成提醒",
+                            subtitle = "每周日晚 21:00 提醒查看本周趋势与分享图",
+                            checked = weeklyReminder,
+                            onCheckedChange = { toggleReminder("weekly", it) }
                         )
                     }
                     SettingsMenuCard("应用与数据") {
@@ -400,6 +469,23 @@ private fun FeaturesCard(
 @Composable
 private fun DataManagementCard(viewModel: SettingsViewModel) {
     val context = LocalContext.current
+    val today = remember { com.example.nutrition.domain.usecase.DateUtils.today() }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) viewModel.exportJsonToUri(context, uri)
+    }
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importJsonFromUri(context, uri)
+    }
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) viewModel.exportCsvToUri(context, uri)
+    }
 
     Card(
         modifier = Modifier
@@ -410,16 +496,39 @@ private fun DataManagementCard(viewModel: SettingsViewModel) {
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            SectionTitle("数据管理")
+            SectionTitle("文件备份与表格导出")
 
             DataRow(
-                title = "导出数据",
-                desc = "复制全部数据到剪贴板",
+                title = "导出 JSON 文件",
+                desc = "保存完整备份到手机本地或网盘目录",
+                onClick = { exportJsonLauncher.launch("wedo-backup-$today.json") }
+            )
+            DataRow(
+                title = "从 JSON 文件导入",
+                desc = "选择备份文件并预览恢复记录",
+                onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            )
+            DataRow(
+                title = "导出 CSV 表格",
+                desc = "含 UTF-8 BOM，Excel 打开中文不乱码",
+                onClick = { exportCsvLauncher.launch("wedo-records-$today.csv") }
+            )
+
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = com.example.nutrition.ui.theme.Border,
+                modifier = Modifier.padding(vertical = 6.dp)
+            )
+            SectionTitle("快捷操作")
+
+            DataRow(
+                title = "复制到剪贴板",
+                desc = "复制全部 JSON 备份数据",
                 onClick = { viewModel.exportData(context) }
             )
             DataRow(
-                title = "导入数据",
-                desc = "粘贴备份数据恢复记录",
+                title = "从剪贴板粘贴导入",
+                desc = "粘贴备份文本恢复记录",
                 onClick = { viewModel.showImport() }
             )
             DataRow(
@@ -437,7 +546,6 @@ private fun DataManagementCard(viewModel: SettingsViewModel) {
 @Composable
 private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.UiState) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val updateManager = remember { com.example.nutrition.updater.UpdateManager.getInstance(context) }
 
     Card(
@@ -492,113 +600,17 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
             HorizontalDivider(thickness = 0.5.dp, color = com.example.nutrition.ui.theme.Border)
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 版本更新状态区
-            if (updateManager.updateAvailable && updateManager.latestInfo != null) {
-                val latest = updateManager.latestInfo!!
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Primary.copy(alpha = 0.1f))
-                        .padding(12.dp)
-                ) {
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF4CAF50))
-                            )
-                            Text(
-                                text = "发现新版本 v${latest.versionName}",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Primary
-                            )
-                        }
-                        if (latest.changelog.isNotBlank()) {
-                            Text(
-                                text = latest.changelog,
-                                fontSize = 12.sp,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(top = 4.dp),
-                                maxLines = 4
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                val url = latest.downloadUrl.ifBlank {
-                                    latest.releaseUrl.ifBlank { "https://github.com/Joshmax010/wedo-fitness/releases" }
-                                }
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "未找到可用浏览器", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("立即前往下载更新", fontSize = 13.sp, color = com.example.nutrition.ui.theme.TextInverse)
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-            } else {
-                val statusDesc = when {
-                    updateManager.isChecking -> "正在检测更新..."
-                    updateManager.lastCheckResult is com.example.nutrition.updater.UpdateResult.UpToDate -> "已是最新版本"
-                    updateManager.lastCheckResult is com.example.nutrition.updater.UpdateResult.Error -> "未能获取到更新"
-                    else -> "点击按钮检查新版本"
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("版本状态", fontSize = 14.sp, color = TextSecondary)
-                        Text(
-                            text = statusDesc,
-                            fontSize = 12.sp,
-                            color = com.example.nutrition.ui.theme.TextPlaceholder
-                        )
-                    }
-                    if (updateManager.isChecking) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Primary)
-                    } else {
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    when (val res = updateManager.checkUpdate(force = true)) {
-                                        is com.example.nutrition.updater.UpdateResult.NewVersionAvailable -> {
-                                            Toast.makeText(context, "发现新版本 v${res.info.versionName}", Toast.LENGTH_SHORT).show()
-                                        }
-                                        is com.example.nutrition.updater.UpdateResult.UpToDate -> {
-                                            Toast.makeText(context, "当前已是最新版本", Toast.LENGTH_SHORT).show()
-                                        }
-                                        is com.example.nutrition.updater.UpdateResult.Error -> {
-                                            Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
-                                        }
-                                        is com.example.nutrition.updater.UpdateResult.Disabled -> {}
-                                    }
-                                }
-                            },
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("检查更新", fontSize = 12.sp, color = Primary)
-                        }
-                    }
-                }
+            // 版本更新与下载状态区（与顶栏品牌弹窗复用同一组件）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Primary.copy(alpha = 0.08f))
+                    .padding(12.dp)
+            ) {
+                com.example.nutrition.ui.components.UpdateActionPanel(updateManager = updateManager)
             }
+            Spacer(modifier = Modifier.height(10.dp))
 
             // 自动检测版本更新开关
             SwitchRow(
@@ -638,7 +650,7 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("开源主页 (MIT License)", fontSize = 14.sp, color = TextSecondary)
+                Text("开源主页 (PolyForm Noncommercial)", fontSize = 14.sp, color = TextSecondary)
                 Text("GitHub ›", fontSize = 14.sp, color = Primary, fontWeight = FontWeight.SemiBold)
             }
 

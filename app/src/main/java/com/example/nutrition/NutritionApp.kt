@@ -5,11 +5,15 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.nutrition.data.local.MealComboRepository
+import com.example.nutrition.data.local.SharedPrefsMealComboStore
 import com.example.nutrition.data.local.db.NutritionDatabase
 import com.example.nutrition.data.repository.RoomLocalStorageRepository
 import com.example.nutrition.domain.constants.NutrientConstants
 import com.example.nutrition.domain.repository.LocalStorageRepository
 import com.example.nutrition.domain.usecase.BackupManager
+import com.example.nutrition.reminder.ReminderScheduler
+import com.example.nutrition.widget.DailySummaryWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +24,13 @@ import kotlinx.coroutines.launch
 class NutritionApp : Application() {
 
     val database: NutritionDatabase by lazy { NutritionDatabase.getInstance(this) }
-    val repository: LocalStorageRepository by lazy { RoomLocalStorageRepository(database) }
+    val repository: LocalStorageRepository by lazy {
+        RoomLocalStorageRepository(database) {
+            DailySummaryWidgetProvider.requestRefresh(this)
+        }
+    }
     val backupManager: BackupManager by lazy { BackupManager(repository) }
+    val mealComboStore: MealComboRepository by lazy { SharedPrefsMealComboStore(this) }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -40,10 +49,16 @@ class NutritionApp : Application() {
             }
         }
 
+        // 恢复已开启的本地定时提醒
+        ReminderScheduler.rescheduleAllEnabled(this)
+
         // 启动时静默检测版本更新（遵循设置开关，离线/超时静默失败）
         appScope.launch {
             try {
-                com.example.nutrition.updater.UpdateManager.getInstance(this@NutritionApp).checkUpdate()
+                val res = com.example.nutrition.updater.UpdateManager.getInstance(this@NutritionApp).checkUpdate()
+                if (res is com.example.nutrition.updater.UpdateResult.NewVersionAvailable) {
+                    com.example.nutrition.updater.UpdateNotifier.notifyNewVersionIfAllowed(this@NutritionApp, res.info)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

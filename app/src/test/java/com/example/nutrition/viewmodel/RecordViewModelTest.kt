@@ -365,4 +365,44 @@ class RecordViewModelTest {
         assertEquals(listOf("牛奶", "鸡蛋"), savedToday.map { it.name })
     }
 
+    @Test
+    fun mealCombo_savesAppliesWithNewIdsAndDeletes() = runTest {
+        val repository = BackupManagerTest.FakeRepository()
+        val comboStore = com.example.nutrition.data.local.InMemoryMealComboStore()
+        val today = DateUtils.today()
+        repository.setDayRecords(
+            today,
+            DayRecords(
+                today,
+                breakfast = listOf(
+                    MealRecord(id = "b1", name = "燕麦", calories = 180.0),
+                    MealRecord(id = "b2", name = "鸡蛋", calories = 78.0)
+                )
+            )
+        )
+        val viewModel = RecordViewModel(repository, comboStore)
+        store.put("recordCombo", viewModel)
+        viewModel.initWithMeal(MealKey.BREAKFAST, today)
+        runCurrent()
+
+        viewModel.saveCurrentMealAsCombo("日常早餐")
+        runCurrent()
+        assertEquals(1, viewModel.uiState.value.combos.size)
+        val combo = viewModel.uiState.value.combos.single()
+        assertEquals(258, combo.totalCalories)
+
+        viewModel.switchMeal(MealKey.DINNER)
+        runCurrent()
+        viewModel.applyCombo(combo)
+        runCurrent()
+        val dinnerItems = repository.getDayRecords(today).first().dinner
+        assertEquals(2, dinnerItems.size)
+        assertNotEquals("b1", dinnerItems[0].id)
+        assertNotEquals("b2", dinnerItems[1].id)
+
+        viewModel.deleteCombo(combo.id)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.combos.isEmpty())
+    }
+
 }

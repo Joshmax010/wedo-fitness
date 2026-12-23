@@ -23,9 +23,9 @@
 在这个充满广告、社交绑定与订阅制的时代，WeDo 坚持回归记账与记录的本质——**轻快、优雅、不打扰、数据完全属于你自己**。无需注册账号，没有开屏广告，核心功能在完全断网的环境下也能流畅运行。你可以轻松按餐次记录每一餐的热量与三大营养素，实时对照每日目标，追踪长期体重与代谢变化趋势。
 
 <p align="center">
-  <a href="https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk"><strong>📦 下载最新安装包 v0.2.7</strong></a>
+  <a href="https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.8/wedo-fitness-v0.2.8.apk"><strong>📦 下载最新安装包 v0.2.8</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.7">版本更新日志</a>
+  <a href="https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.8">版本更新日志</a>
   &nbsp;·&nbsp;
   <a href="#english">English Documentation</a>
 </p>
@@ -64,15 +64,15 @@
 - 🍏 **100% 本地优先，坚守隐私底线**  
   无账号体系、零云端遥测、绝不上传任何个人健康隐私数据。所有饮食与身体记录完全存储在手机本地 SQLite (Room) 数据库中，卸载前可随时导出完整备份。
 - ⚡ **极速流畅记餐，即点即存**  
-  录入食物无需面对繁琐的确认弹窗；支持 **「最近常吃」快捷胶囊**一键填充与 **「一键复用昨日同餐」**整餐复制，内置 kcal / kJ 双向实时换算、克重自动折算与 200 余种常见食材库智能联想。
+  录入食物无需面对繁琐的确认弹窗；支持 **「最近常吃」单品胶囊**、**「一键复用昨日同餐」** 与 **「一键组合餐 / 套餐」**，内置 kcal / kJ 双向实时换算、克重自动折算与 200 余种常见食材库智能联想。
 - 🎨 **现代 Material 3 质感重塑**  
   自然光影微浮雕卡片架构、活力高饱和营养色谱（蛋白质靛蓝、脂肪暖橙、碳水翠绿）、流体圆角胶囊滑动 Tab 与触感弹性微交互，让日常记录成为一种享受。
 - 📊 **多维趋势、月度热力日历与双端分享海报**  
   7 日营养趋势折线图与分组柱状图、**月度达标绿点日历**、连续打卡天数与环比变化、身体成分追踪及 Mifflin-St Jeor 代谢计算器；**首页今日打卡**与**周报统计**均内置 **极简白卡 / 森林海报 / 暗夜极简** 3 套 `1080×1920` 分享图片，支持一键分享到微信、朋友圈、QQ 或保存相册。
-- 📦 **纯粹透明的 JSON 自由冷备份**  
-  明文可读的标准 JSON 格式，导入前提供完整数据项预览与差异确认，换机迁移零门槛，数据绝对自由。
-- 🔄 **轻如鸿毛的静默版本更新**  
-  零额外依赖的极轻量原生探测，发现新版本时仅在顶栏胶囊与设置项悄然亮起微小绿点，绝不弹窗打扰；更提供彻底断网的物理硬开关，将网络控制权完全交给用户。
+- 📦 **文件备份与 CSV 表格导出**  
+  支持通过系统文件选择器（SAF）直接导出/导入标准 JSON 备份文件，同时支持导出 **UTF-8 BOM CSV 表格**（Excel 打开中文不乱码）；保留剪贴板快捷备份，导入前提供完整数据预览与校验。
+- 🔄 **应用内可视化下载更新与桌面小组件**  
+  发现新版本时支持顶部轻横幅与系统通知提醒，直接在应用内查看下载进度条、速率并完成 `SHA-256` 校验与覆盖安装；内置 **4×2 桌面极简小组件**与默认关闭的**防断签/周报本地温和提醒**。
 
 ---
 
@@ -81,12 +81,13 @@
 | 模块 | 核心功能 |
 | :--- | :--- |
 | **总览仪表盘** | 当日热量达成圆环、差值清晰表意、三大宏量营养素进度条、四餐热量分布卡片，支持日期切换、日历跳转及一键生成 3 样式 **今日打卡分享图** |
-| **饮食录入** | 四餐独立切换、智能推测餐次、「最近常吃」一键填充、空餐次「一键复用昨日同餐」、自动补全与克重换算；历史卡片左滑删除、编辑态高亮标注 |
+| **饮食录入** | 四餐独立切换、「最近常吃」一键填充、空餐次「一键复用昨日同餐」、「存为套餐」一键整餐录入、自动补全与克重换算；历史卡片左滑删除、编辑态高亮标注 |
 | **食物库与标签** | 内置 200+ 常见食材营养数据，支持自定义食物模板、多标签快捷分类与模糊搜索筛选 |
-| **周报与月历** | **周报 / 月历**双视图切换：自然周折线图与柱状图、连续打卡天数、环比与体重联动、3 套高清分享图；月度达标绿点日历点击查看明细并直达补录 |
+| **趋势（周报 / 月历）** | **周报 / 月历**双视图切换：自然周折线图与柱状图、连续打卡天数、环比与体重联动、3 套高清分享图；月度达标绿点日历点击查看明细并直达补录 |
 | **身体档案与代谢** | 记录体重、体脂率与肌肉量并绘制长期趋势；根据性别、年龄、身高、体重与活动系数科学推算 BMR 与 TDEE |
 | **外观与偏好** | 深度适配浅色模式、深色模式与跟随系统；微量营养素默认智能折叠收起，按需一键展开 |
-| **数据管理** | JSON 格式冷备份导出至剪贴板，支持导入前全量内容预览，兼容历史版本数据格式 |
+| **数据管理** | 支持 SAF 文件导出/导入标准 JSON、导出 UTF-8 BOM CSV 表格（Excel 友好），并保留剪贴板备份与导入前全量预览 |
+| **小组件与提醒** | 内置深浅色自适应的 **4×2 桌面极简小组件**（剩余热量、三大营养素、`+ 记一餐` 直达）；可选「防断签提醒」与「周报生成提醒」（默认关闭） |
 
 ---
 
@@ -94,11 +95,11 @@
 
 ### 最新版本信息
 
-- **当前版本**：`0.2.7`（versionCode `15`）
-- **安装包大小**：约 `2.18 MB`（无臃肿第三方依赖）
+- **当前版本**：`0.2.8`（versionCode `16`）
+- **安装包大小**：约 `2.21 MB`（无臃肿第三方依赖）
 - **系统要求**：Android 8.0（API 26）及以上
-- **下载地址**：[wedo-fitness-v0.2.7.apk](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk)
-- **SHA-256 校验码**：`839586218cb91d5ff50257c008956dc98105217d831af8dae3cd9df2f2fed3da`
+- **下载地址**：[wedo-fitness-v0.2.8.apk](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.8/wedo-fitness-v0.2.8.apk)
+- **SHA-256 校验码**：`5d4e85b62d63c33d78282f40b90a9dd657de35fd74263dad12a69e6e3acb6bbd`
 
 ### 安装与升级说明
 
@@ -199,16 +200,16 @@ In an era crowded with account paywalls, trackers, and subscription popups, WeDo
 ### Key Highlights
 
 - **100% Local-First & Zero Telemetry**: All nutrition records, body composition logs, and templates stay strictly on your local device inside a Room (SQLite) database.
-- **Frictionless Quick Logging**: Instant meal recording with zero blocking popups, **Recent Frequent Foods** one-tap quick-fill chips, **Copy Yesterday's Same Meal**, automatic kcal/kJ conversion, weight-based recalculation, and 200+ preloaded foods.
+- **Frictionless Quick Logging**: Instant meal recording with **Recent Frequent Foods** chips, **Copy Yesterday's Same Meal**, **One-Tap Meal Combos**, automatic kcal/kJ conversion, weight-based recalculation, and 200+ preloaded foods.
 - **Material 3 Craftsmanship**: Floating ambient card depth, vibrant nutrient color-coding (Indigo for Protein, Amber for Fat, Emerald for Carbs), fluid pill slider tabs, and tactile spring haptics.
 - **Scientific Insights, Monthly Calendar & Share Posters**: Weekly caloric/macro charts, **monthly attainment heatmap calendar**, streak tracking, week-over-week comparison, body composition tracking, BMR/TDEE via Mifflin-St Jeor, and 3-style `1080×1920` share posters for both **Daily Check-in** and **Weekly Reports** (Minimal Light / Forest Poster / Dark Minimal).
-- **Transparent JSON Backup**: Plain human-readable JSON export to clipboard and comprehensive preview before restore.
-- **Minimalist Update Indicator**: Zero-dependency silent update probe via GitHub Pages and GitHub API. Displays an unobtrusive green dot badge on the brand capsule, accompanied by a complete offline privacy toggle in settings.
+- **File Backup & CSV Export**: Export/import standard JSON backups via Android SAF, export UTF-8 BOM CSV spreadsheets for Excel, plus clipboard quick backup with preview and validation.
+- **In-App Visual Updater, Widget & Gentle Reminders**: Built-in APK downloader with live progress, speed, `SHA-256` verification, dismissible banner and notifications; adaptive **4×2 home screen widget**; opt-in local anti-streak & weekly report reminders (off by default).
 
 ### Download
 
-- **Latest Release**: [v0.2.7 APK Download](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk) (~2.18 MB)
-- **SHA-256**: `839586218cb91d5ff50257c008956dc98105217d831af8dae3cd9df2f2fed3da`
+- **Latest Release**: [v0.2.8 APK Download](https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.8/wedo-fitness-v0.2.8.apk) (~2.21 MB)
+- **SHA-256**: `5d4e85b62d63c33d78282f40b90a9dd657de35fd74263dad12a69e6e3acb6bbd`
 
 ### Tech Stack
 

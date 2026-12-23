@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WeDo</string>
+    <string name="widget_daily_description">显示今日剩余热量、三大营养素与快捷记餐入口</string>
 </resources>

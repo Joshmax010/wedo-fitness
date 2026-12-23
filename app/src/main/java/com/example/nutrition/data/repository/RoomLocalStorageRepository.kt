@@ -41,7 +41,8 @@ import java.time.Instant
  * 所有写操作均包含回读校验（verifyWrite）
  */
 class RoomLocalStorageRepository(
-    private val db: NutritionDatabase
+    private val db: NutritionDatabase,
+    private val onDataChanged: () -> Unit = {}
 ) : LocalStorageRepository {
 
     private val json = Json {
@@ -69,8 +70,10 @@ class RoomLocalStorageRepository(
             val updated = targets.copy(updatedAt = Instant.now().toString())
             val entity = updated.toEntity()
             targetDao.insert(entity)
-            if (verifyTargetWrite(updated)) Resource.Success(Unit)
-            else Resource.Error("保存目标失败，请重试")
+            if (verifyTargetWrite(updated)) {
+                onDataChanged()
+                Resource.Success(Unit)
+            } else Resource.Error("保存目标失败，请重试")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -107,8 +110,10 @@ class RoomLocalStorageRepository(
         return try {
             val entity = dayData.toEntity(dateStr)
             recordDao.insert(entity)
-            if (verifyDayRecordWrite(dateStr)) Resource.Success(Unit)
-            else Resource.Error("保存失败，请重试")
+            if (verifyDayRecordWrite(dateStr)) {
+                onDataChanged()
+                Resource.Success(Unit)
+            } else Resource.Error("保存失败，请重试")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -128,7 +133,7 @@ class RoomLocalStorageRepository(
                 recordDao.insert(updatedDay.toEntity(dateStr))
                 check(verifyDayRecordWrite(dateStr))
                 Resource.Success(Unit)
-            }
+            }.also { if (it is Resource.Success) onDataChanged() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -158,7 +163,7 @@ class RoomLocalStorageRepository(
                 recordDao.insert(updatedDay.toEntity(dateStr))
                 check(verifyDayRecordWrite(dateStr))
                 Resource.Success(Unit)
-            }
+            }.also { if (it is Resource.Success) onDataChanged() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -184,7 +189,7 @@ class RoomLocalStorageRepository(
                     check(verifyDayRecordWrite(dateStr))
                 }
                 Resource.Success(Unit)
-            }
+            }.also { if (it is Resource.Success) onDataChanged() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -197,8 +202,10 @@ class RoomLocalStorageRepository(
             recordDao.deleteAll()
             // 回读校验
             val remaining = recordDao.getAll()
-            if (remaining.isEmpty()) Resource.Success(Unit)
-            else Resource.Error("清空记录失败，请重试")
+            if (remaining.isEmpty()) {
+                onDataChanged()
+                Resource.Success(Unit)
+            } else Resource.Error("清空记录失败，请重试")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -260,6 +267,7 @@ class RoomLocalStorageRepository(
                     bodyRecords.forEach { bodyRecordDao.insert(it.toEntity()) }
                 }
             }
+            onDataChanged()
             Resource.Success(Unit)
         } catch (e: CancellationException) {
             throw e

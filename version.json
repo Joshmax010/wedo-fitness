@@ -1,7 +1,8 @@
 {
-  "versionCode": 15,
-  "versionName": "0.2.7",
-  "changelog": "WeDo 0.2.7 极速记餐、月度打卡日历与今日分享海报：\n- 极速记餐：录入页新增「最近常吃」快捷胶囊（近 14 天高频食物一键填充），空餐次新增「一键复用昨日同餐」整餐复制\n- 月度达标日历：周报页新增「周报 / 月历」切换，支持月度记录/达标统计、绿点热力日历、点击查看当日明细并直达补录\n- 今日打卡分享图：首页总览新增「分享打卡」入口，复用极简白卡 / 森林海报 / 暗夜极简 3 套 1080×1920 高清海报引擎，支持保存相册与一键分享给好友",
-  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.7/wedo-fitness-v0.2.7.apk",
-  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.7"
+  "versionCode": 16,
+  "versionName": "0.2.8",
+  "changelog": "WeDo 0.2.8 应用内更新下载器、桌面小组件、文件备份与套餐升级：\n- 应用内更新下载器：支持应用内直接下载 APK（实时进度条、已下大小与速率、取消/重试与 SHA-256 校验），新增顶部轻横幅与系统更新通知\n- 趋势 Tab 升级：底部导航与页面更名为「趋势」，统一承载「周报 / 月历」双视图\n- 桌面 4×2 小组件：展示今日剩余热量、进度条、三大营养素与「+ 记一餐」直达，支持深浅色跟随与写入即时刷新\n- 文件备份与 CSV 导出：支持 SAF 系统文件选择器导出/导入 JSON 备份，并支持导出 UTF-8 BOM CSV 表格\n- 本地温和提醒：新增「防断签提醒」（每晚 21:00，仅当日未录时）与「周报生成提醒」（每周日晚 21:00），默认关闭\n- 一键组合餐 / 套餐：可将当前餐次存为套餐，点击一键整餐录入",
+  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.8/wedo-fitness-v0.2.8.apk",
+  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.8",
+  "sha256": "5d4e85b62d63c33d78282f40b90a9dd657de35fd74263dad12a69e6e3acb6bbd"
 }

@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /**
  * 底部导航 Tab 枚举 —— 对应小程序 app.json tabBar.list
  *
- * 4 个固定 Tab：总览 / 录入 / 周报 / 设置
+ * 4 个固定 Tab：总览 / 录入 / 趋势 / 设置
  * route 持有类型安全路由对象（替代原来的字符串路由）
  */
 enum class NavigationItem(
@@ -37,7 +37,7 @@ enum class NavigationItem(
     ),
     WEEKLY(
         route = WeeklyRoute,
-        displayName = "周报",
+        displayName = "趋势",
         selectedIcon = Icons.Filled.BarChart,
         unselectedIcon = Icons.Outlined.BarChart
     ),

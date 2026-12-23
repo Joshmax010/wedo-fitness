@@ -3,6 +3,7 @@ package com.example.nutrition.viewmodel
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nutrition.domain.constants.NutrientConstants
@@ -470,6 +471,96 @@ class SettingsViewModel(
             } catch (e: Exception) {
                 sendEvent(UIEvent.ShowToast("复制失败"))
             }
+        }
+    }
+
+    /**
+     * 通过 SAF 系统文件选择器导出 JSON 备份文件
+     */
+    fun exportJsonToUri(context: Context, uri: Uri) {
+        viewModelScope.launchWithErrorFeedback("导出文件失败，请重试", { sendEvent(UIEvent.ShowToast(it)) }) {
+            if (repository.getTargets().first() == null) {
+                repository.setTargets(NutrientConstants.getDefaultTargets())
+            }
+            if (repository.getMeta().first() == null) {
+                repository.setMeta(NutrientConstants.getDefaultMeta())
+            }
+            val result = backupManager.exportData()
+            if (!result.success) {
+                sendEvent(UIEvent.ShowToast(result.error.ifEmpty { "导出失败" }))
+                return@launchWithErrorFeedback
+            }
+            val out = context.contentResolver.openOutputStream(uri)
+            if (out == null) {
+                sendEvent(UIEvent.ShowToast("无法写入所选文件"))
+                return@launchWithErrorFeedback
+            }
+            out.use { it.write(result.json.toByteArray(Charsets.UTF_8)) }
+            loadStorageStatus()
+            sendEvent(UIEvent.ShowToast("已导出 JSON 备份文件"))
+        }
+    }
+
+    /**
+     * 通过 SAF 系统文件选择器读取 JSON 备份并打开预览
+     */
+    fun importJsonFromUri(context: Context, uri: Uri) {
+        viewModelScope.launchWithErrorFeedback("读取文件失败，请重试", { sendEvent(UIEvent.ShowToast(it)) }) {
+            val input = context.contentResolver.openInputStream(uri)
+            if (input == null) {
+                sendEvent(UIEvent.ShowToast("无法打开所选文件"))
+                return@launchWithErrorFeedback
+            }
+            val text = input.use { stream ->
+                val bytes = stream.readBytes()
+                if (bytes.size > 10 * 1024 * 1024) {
+                    sendEvent(UIEvent.ShowToast("备份文件过大（超过 10MB）"))
+                    return@launchWithErrorFeedback
+                }
+                bytes.toString(Charsets.UTF_8)
+            }
+            val result = backupManager.previewData(text)
+            if (!result.valid) {
+                _uiState.update {
+                    it.copy(
+                        showImportModal = true,
+                        importText = text,
+                        showPreview = false,
+                        importPreview = null,
+                        importError = result.error
+                    )
+                }
+                return@launchWithErrorFeedback
+            }
+            _uiState.update {
+                it.copy(
+                    showImportModal = true,
+                    importText = text,
+                    showPreview = true,
+                    importPreview = result.preview,
+                    importError = ""
+                )
+            }
+        }
+    }
+
+    /**
+     * 通过 SAF 系统文件选择器导出 CSV 表格
+     */
+    fun exportCsvToUri(context: Context, uri: Uri) {
+        viewModelScope.launchWithErrorFeedback("导出 CSV 失败，请重试", { sendEvent(UIEvent.ShowToast(it)) }) {
+            val result = backupManager.exportCsv()
+            if (!result.success) {
+                sendEvent(UIEvent.ShowToast(result.error.ifEmpty { "导出失败" }))
+                return@launchWithErrorFeedback
+            }
+            val out = context.contentResolver.openOutputStream(uri)
+            if (out == null) {
+                sendEvent(UIEvent.ShowToast("无法写入所选文件"))
+                return@launchWithErrorFeedback
+            }
+            out.use { it.write(result.csv.toByteArray(Charsets.UTF_8)) }
+            sendEvent(UIEvent.ShowToast("已导出 CSV（${result.recordCount} 条记录）"))
         }
     }
 

@@ -3,8 +3,24 @@ package com.example.nutrition.ui
 import com.example.nutrition.ui.components.FeedbackOverlay
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.example.nutrition.ui.components.handleInstallClick
+import com.example.nutrition.updater.DownloadState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.nutrition.ui.motion.LocalReducedMotion
@@ -69,13 +85,36 @@ import com.example.nutrition.ui.navigation.*
 import com.example.nutrition.ui.theme.*
 
 @Composable
-fun MainScreen() {
+fun MainScreen(
+    openUpdateTrigger: Int = 0,
+    openTabTrigger: Int = 0,
+    targetTab: String? = null
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val context = LocalContext.current
     val updateManager = remember(context) { com.example.nutrition.updater.UpdateManager.getInstance(context) }
     var showBrandSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(openUpdateTrigger) {
+        if (openUpdateTrigger > 0) showBrandSheet = true
+    }
+    LaunchedEffect(openTabTrigger) {
+        if (openTabTrigger > 0 && !targetTab.isNullOrBlank()) {
+            val destRoute: Any? = when (targetTab) {
+                com.example.nutrition.widget.DailySummaryWidgetProvider.TAB_RECORD -> RecordRoute()
+                com.example.nutrition.widget.DailySummaryWidgetProvider.TAB_WEEKLY -> WeeklyRoute
+                else -> null
+            }
+            if (destRoute != null) {
+                navController.navigate(destRoute) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+    }
     val density = LocalDensity.current
     val chrome = remember(density) { PageChrome(with(density) { 8.dp.toPx() }) }
     val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
@@ -165,11 +204,103 @@ fun MainScreen() {
                             )
                             if (rootPage != null) {
                                 com.example.nutrition.ui.components.WeDoBrandBadge(
-                                    updateAvailable = updateManager.updateAvailable,
+                                    updateAvailable = updateManager.updateAvailable ||
+                                        updateManager.downloadState is DownloadState.Downloading ||
+                                        updateManager.downloadState is DownloadState.ReadyToInstall,
                                     onClick = { showBrandSheet = true }
                                 )
                             }
                         }
+                }
+                // 轻量应用内新版本/下载状态横幅（不阻塞操作，可关闭）
+                AnimatedVisibility(
+                    visible = updateManager.shouldShowUpdateBanner && !showBrandSheet && rootPage != null,
+                    enter = slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(MotionTokens.fade(180)),
+                    exit = slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut(MotionTokens.fade(150)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = topBarHeight + 6.dp, start = 12.dp, end = 12.dp)
+                ) {
+                    val dlState = updateManager.downloadState
+                    val latest = updateManager.latestInfo
+                    val bannerText = when (dlState) {
+                        is DownloadState.Downloading -> {
+                            val pct = dlState.progress?.let { "${(it * 100f).toInt()}%" } ?: "连接中"
+                            "正在下载 v${dlState.versionName} · $pct"
+                        }
+                        is DownloadState.ReadyToInstall -> "v${dlState.versionName} 已下载完成 · 点击安装"
+                        else -> "发现新版本 v${latest?.versionName.orEmpty()}"
+                    }
+                    val actionText = when (dlState) {
+                        is DownloadState.Downloading -> "查看进度"
+                        is DownloadState.ReadyToInstall -> "安装"
+                        else -> "下载更新"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = BgCard,
+                        border = BorderStroke(1.dp, Primary.copy(alpha = 0.45f)),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (dlState is DownloadState.ReadyToInstall) {
+                                    handleInstallClick(context, updateManager)
+                                } else {
+                                    showBrandSheet = true
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF4CAF50))
+                            )
+                            Text(
+                                text = bannerText,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Primary.copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = actionText,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            if (dlState !is DownloadState.Downloading && dlState !is DownloadState.ReadyToInstall && latest != null) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "关闭更新提示",
+                                    tint = TextSecondary,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .clickable { updateManager.dismissUpdateBanner(latest.versionName) }
+                                )
+                            }
+                        }
+                    }
                 }
                 // 紧凑型 56dp 底部导航栏（自定义 selectableGroup Row 避免 M3 NavigationBarItem 裁切）
                 if (rootPage != null && !keyboardOpen) {

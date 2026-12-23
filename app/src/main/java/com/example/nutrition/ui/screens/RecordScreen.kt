@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -48,8 +49,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.nutrition.ui.theme.nutritionFieldColors
 import com.example.nutrition.ui.components.DataLoadError
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -76,6 +79,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nutrition.NutritionApp
 import com.example.nutrition.domain.model.FoodTemplate
+import com.example.nutrition.domain.model.MealCombo
 import com.example.nutrition.domain.model.MealKey
 import com.example.nutrition.domain.model.MealRecord
 import com.example.nutrition.domain.usecase.Calculator
@@ -103,7 +107,9 @@ fun RecordScreen(
     initialMeal: MealKey? = null,
     initialDate: String? = null,
     viewModel: RecordViewModel = viewModel(
-        factory = NutritionApp.appViewModelFactory { repo, _ -> RecordViewModel(repo) }
+        factory = NutritionApp.appViewModelFactory { repo, _ ->
+            RecordViewModel(repo, NutritionApp.instance.mealComboStore)
+        }
     )
 ) {
     val context = LocalContext.current
@@ -113,6 +119,9 @@ fun RecordScreen(
     val chrome = LocalPageChrome.current
     var editRequest by remember { mutableIntStateOf(0) }
     var shakeTrigger by remember { mutableIntStateOf(0) }
+    var showSaveComboDialog by remember { mutableStateOf(false) }
+    var showManageCombosDialog by remember { mutableStateOf(false) }
+    var comboNameInput by remember { mutableStateOf("") }
     val reducedMotion = LocalReducedMotion.current
     SideEffect {
         chrome.editing = uiState.editingId != null
@@ -144,7 +153,7 @@ fun RecordScreen(
     // 一次性事件（Toast + 校验报错震动）
     ObserveUiEvents(
         events = viewModel.events,
-        blocked = uiState.deleteConfirm != null || uiState.showNutrientPicker,
+        blocked = uiState.deleteConfirm != null || uiState.showNutrientPicker || showSaveComboDialog || showManageCombosDialog,
         onToast = { msg ->
             if (!msg.startsWith("已")) shakeTrigger++
         }
@@ -210,6 +219,7 @@ fun RecordScreen(
                     editingId = uiState.editingId,
                     templateSuggestions = uiState.templateSuggestions,
                     frequentFoods = uiState.frequentFoods,
+                    combos = uiState.combos,
                     onNameInput = viewModel::onNameInput,
                     onWeightInput = viewModel::onWeightInput,
                     onCaloriesInput = viewModel::onCaloriesInput,
@@ -224,17 +234,47 @@ fun RecordScreen(
                     onCancelEdit = { viewModel.cancelEdit() },
                     onTemplateSelected = { viewModel.applyTemplate(it) },
                     onQuickFill = { viewModel.applyRecentFood(it) },
+                    onApplyCombo = { viewModel.applyCombo(it) },
+                    onManageCombos = { showManageCombosDialog = true },
                     modifier = formRevealModifier(editRequest).errorShake(shakeTrigger)
                 )
 
                 // ========== 记录列表标题 ==========
-                Text(
-                    text = "${uiState.currentDate} ${uiState.currentMeal.displayName}记录",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${uiState.currentDate} ${uiState.currentMeal.displayName}记录",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary
+                    )
+                    if (uiState.recordList.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Primary.copy(alpha = 0.12f))
+                                .clickable {
+                                    comboNameInput = ""
+                                    showSaveComboDialog = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "存为套餐",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
 
                 // ========== 记录列表 ==========
                 if (uiState.recordList.isEmpty() && uiState.dataError == null) {
@@ -331,6 +371,99 @@ fun RecordScreen(
                 }
             )
         }
+
+        // ========== 保存为套餐弹窗 ==========
+        if (showSaveComboDialog) {
+            AlertDialog(
+                onDismissRequest = { showSaveComboDialog = false },
+                title = { Text("存为套餐", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "将当前 ${uiState.currentMeal.displayName} 的 ${uiState.recordList.size} 项记录保存为一键套餐。",
+                            fontSize = 12.5.sp,
+                            color = TextSecondary
+                        )
+                        OutlinedTextField(
+                            value = comboNameInput,
+                            onValueChange = { comboNameInput = it },
+                            singleLine = true,
+                            placeholder = { Text("如 增肌早餐", color = TextPlaceholder) },
+                            colors = nutritionFieldColors(),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.saveCurrentMealAsCombo(comboNameInput)
+                        showSaveComboDialog = false
+                    }) {
+                        Text("保存", color = Primary, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSaveComboDialog = false }) {
+                        Text("取消", color = TextSecondary)
+                    }
+                }
+            )
+        }
+
+        // ========== 管理套餐弹窗 ==========
+        if (showManageCombosDialog) {
+            AlertDialog(
+                onDismissRequest = { showManageCombosDialog = false },
+                title = { Text("我的套餐", fontWeight = FontWeight.Bold, color = TextPrimary) },
+                text = {
+                    if (uiState.combos.isEmpty()) {
+                        Text("暂无已保存套餐", fontSize = 13.sp, color = TextPlaceholder)
+                    } else {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            uiState.combos.forEach { combo ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(BgMain)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(combo.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                        Text(
+                                            text = "${combo.items.size} 项 · ${combo.totalCalories} kcal",
+                                            fontSize = 11.sp,
+                                            color = TextSecondary
+                                        )
+                                    }
+                                    Text(
+                                        text = "删除",
+                                        fontSize = 12.sp,
+                                        color = Error,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { viewModel.deleteCombo(combo.id) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showManageCombosDialog = false }) {
+                        Text("完成", color = Primary)
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -365,6 +498,7 @@ private fun FormCard(
     editingId: String?,
     templateSuggestions: List<FoodTemplate>,
     frequentFoods: List<Calculator.FrequentFood>,
+    combos: List<MealCombo>,
     onNameInput: (String) -> Unit,
     onWeightInput: (String) -> Unit,
     onCaloriesInput: (String) -> Unit,
@@ -379,6 +513,8 @@ private fun FormCard(
     onCancelEdit: () -> Unit,
     onTemplateSelected: (FoodTemplate) -> Unit,
     onQuickFill: (MealRecord) -> Unit,
+    onApplyCombo: (MealCombo) -> Unit,
+    onManageCombos: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -453,6 +589,62 @@ private fun FormCard(
                             )
                         }
                     }
+                }
+            }
+
+            // 一键组合餐 / 套餐快捷胶囊（仅新增态且已有套餐时显示）
+            if (!isEditing && combos.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "套餐",
+                        fontSize = 10.5.sp,
+                        color = TextPlaceholder,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    combos.forEach { combo ->
+                        val comboInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .fluidPress(pressedScale = 0.94f, interactionSource = comboInteraction)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(BgMain)
+                                .clickable(
+                                    interactionSource = comboInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onApplyCombo(combo)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "${combo.name} · ${combo.totalCalories}",
+                                fontSize = 11.sp,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    Text(
+                        text = "管理",
+                        fontSize = 10.5.sp,
+                        color = Primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onManageCombos)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
                 }
             }
 

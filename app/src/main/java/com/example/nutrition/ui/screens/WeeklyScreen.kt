@@ -133,7 +133,7 @@ fun WeeklyScreen(
                 .verticalScroll(scrollState)
                 .padding(com.example.nutrition.ui.navigation.LocalPageContentPadding.current)
         ) {
-            com.example.nutrition.ui.navigation.PageTitle("周报", modifier = Modifier.padding(horizontal = 12.dp))
+            com.example.nutrition.ui.navigation.PageTitle("趋势", modifier = Modifier.padding(horizontal = 12.dp))
             FluidSegmentedTabs(
                 items = WeeklyMode.entries,
                 selected = mode,
