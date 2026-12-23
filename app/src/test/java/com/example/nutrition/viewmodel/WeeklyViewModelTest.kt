@@ -1,6 +1,7 @@
 package com.example.nutrition.viewmodel
 
 import androidx.lifecycle.ViewModelStore
+import com.example.nutrition.domain.model.BodyRecord
 import com.example.nutrition.domain.model.DayRecords
 import com.example.nutrition.domain.model.MealRecord
 import com.example.nutrition.domain.repository.LocalStorageRepository
@@ -27,10 +28,12 @@ class WeeklyViewModelTest {
     @Test
     fun report_observesRecordEdits_andUsesSelectedWeek() = runTest {
         val records = MutableStateFlow<Map<String, DayRecords>>(emptyMap())
+        val bodyRecords = MutableStateFlow<List<BodyRecord>>(emptyList())
         val repository = object : LocalStorageRepository by BackupManagerTest.FakeRepository() {
             override fun getAllRecords() = records
             override fun getRecordsByDateRange(startDate: String, endDate: String) =
                 records.map { it.filterKeys { k -> k in startDate..endDate } }
+            override fun getAllBodyRecords() = bodyRecords
         }
         val viewModel = WeeklyViewModel(repository)
         store.put("weekly", viewModel)
@@ -40,10 +43,14 @@ class WeeklyViewModelTest {
         assertFalse(viewModel.uiState.value.canGoNext)
         val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         records.value = mapOf(monday.toString() to DayRecords(dateStr = monday.toString(), breakfast = listOf(MealRecord(calories = 500.0))))
+        bodyRecords.value = listOf(BodyRecord(dateStr = monday.toString(), weightKg = 68.5))
         runCurrent()
         assertTrue(viewModel.uiState.value.hasData)
         assertFalse(viewModel.uiState.value.canGoNext)
         assertEquals(500, viewModel.uiState.value.caloriePoints.first().calories)
+        assertEquals(68.5, viewModel.uiState.value.insights.latestWeightKg!!, 0.01)
+        assertEquals(1, viewModel.uiState.value.insights.recordedDaysInWeek)
+        assertTrue(viewModel.uiState.value.weekOfYear > 0)
         viewModel.prevWeek()
         runCurrent()
         assertTrue(viewModel.uiState.value.canGoNext)

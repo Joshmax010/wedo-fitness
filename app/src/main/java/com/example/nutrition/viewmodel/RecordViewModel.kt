@@ -203,8 +203,13 @@ class RecordViewModel(
      */
     fun pickDate(dateStr: String) {
         if (_uiState.value.currentDate == dateStr) return
-        if (_uiState.value.editingId != null) resetForm()
-        _uiState.update { it.withSelection(date = dateStr) }
+        if (_uiState.value.editingId != null) {
+            formRevision++
+            editingCreatedAt = null
+            _uiState.update { it.copyEmptyForm().withSelection(date = dateStr) }
+        } else {
+            _uiState.update { it.withSelection(date = dateStr) }
+        }
         loadData()
     }
 
@@ -224,8 +229,9 @@ class RecordViewModel(
     fun switchMeal(meal: MealKey) {
         explicitMealSelection = true
         if (_uiState.value.currentMeal == meal) return
-        resetForm()
-        _uiState.update { it.withSelection(meal = meal) }
+        formRevision++
+        editingCreatedAt = null
+        _uiState.update { it.copyEmptyForm().withSelection(meal = meal) }
         loadData()
     }
 
@@ -233,16 +239,26 @@ class RecordViewModel(
 
     fun prevDay() {
         val prev = DateUtils.prevDay(_uiState.value.currentDate)
-        if (_uiState.value.editingId != null) resetForm()
-        _uiState.update { it.withSelection(date = prev) }
+        if (_uiState.value.editingId != null) {
+            formRevision++
+            editingCreatedAt = null
+            _uiState.update { it.copyEmptyForm().withSelection(date = prev) }
+        } else {
+            _uiState.update { it.withSelection(date = prev) }
+        }
         loadData()
     }
 
     fun nextDay() {
         val next = DateUtils.nextDay(_uiState.value.currentDate)
         if (next > DateUtils.today()) return
-        if (_uiState.value.editingId != null) resetForm()
-        _uiState.update { it.withSelection(date = next) }
+        if (_uiState.value.editingId != null) {
+            formRevision++
+            editingCreatedAt = null
+            _uiState.update { it.copyEmptyForm().withSelection(date = next) }
+        } else {
+            _uiState.update { it.withSelection(date = next) }
+        }
         loadData()
     }
 

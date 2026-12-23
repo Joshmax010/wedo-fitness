@@ -4,6 +4,7 @@ import com.example.nutrition.domain.usecase.UnitConverter
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,6 +72,7 @@ fun RecordItem(
     record: MealRecord,
     modifier: Modifier = Modifier,
     isDismissed: Boolean = false,
+    isEditing: Boolean = false,
     onEdit: (String) -> Unit = {},
     onDelete: (String) -> Unit = {}
 ) {
@@ -158,10 +160,11 @@ fun RecordItem(
                 .clickable(interactionSource = cardInteraction, indication = null) { onEdit(record.id) },
             shape = cardShape,
             colors = CardDefaults.cardColors(containerColor = BgCard),
+            border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else null,
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Box(modifier = Modifier.padding(10.dp)) {
-                RecordItemContent(record = record)
+                RecordItemContent(record = record, isEditing = isEditing)
             }
         }
     }
@@ -172,23 +175,46 @@ fun RecordItem(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RecordItemContent(record: MealRecord) {
+private fun RecordItemContent(record: MealRecord, isEditing: Boolean) {
     androidx.compose.foundation.layout.Column {
-        // 头部：名称 + 克重 + 热量
+        // 头部：名称（+ 编辑中标识） + 克重 + 热量
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = record.name.ifEmpty { "未命名" },
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = record.name.ifEmpty { "未命名" },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isEditing) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Primary.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "编辑中",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
             val weightText = if (record.weightGrams == 100.0) "" else "${UnitConverter.formatNutrient(record.weightGrams)}g · "
             Text(
                 text = "${weightText}${record.calories.toInt()} kcal",

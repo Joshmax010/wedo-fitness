@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "0.2.5",
-  "changelog": "WeDo 0.2.5 流体微交互动效与全局紧凑化升级：\n- 流体微交互：新增全局物理弹簧体系（Snappy/Fluid/Morph/Tactile），支持数字滚轮、共享胶囊滑块、报错阻尼抖动、列表流畅重排及系统减弱动效无障碍适配\n- 图表跟手交互：热量折线图、宏量柱状图与体重趋势图均支持弹簧揭幕与 1:1 拖拽/点按查数\n- 全局紧凑布局：38dp 紧凑输入框、56dp 底部导航栏、多列同行表单，录入页整张新增记录卡单屏完整可见\n- 细节打磨：修复食物模板「+」按钮遮挡、周报首日数值与 Y 轴重叠、食物名称默认键盘类型及保存后焦点残留",
-  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.5/wedo-fitness-v0.2.5.apk",
-  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.5"
+  "versionCode": 14,
+  "versionName": "0.2.6",
+  "changelog": "WeDo 0.2.6 周报分享卡片、粘性洞察与交互稳定性升级：\n- 周报 3 样式高清分享图：新增极简白卡、森林海报、暗夜极简 3 套 1080×1920 原生离屏绘制海报，底部纯净 WeDo 品牌落款，支持一键保存相册（Pictures/WeDo）与调起系统分享至微信、朋友圈、QQ\n- 周报粘性洞察：新增连续记录天数、环比上周变化（达标天数差 / 日均热量差）、本周体重联动变化与自动周度状态标签\n- 录入与身体记录页修复：修复日期切换裁剪与水平偏移、新增/编辑按钮挤压变形及标题重影，实现表单状态与卡片高亮同帧同步，并在列表中标注当前「编辑中」记录",
+  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.6/wedo-fitness-v0.2.6.apk",
+  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.6"
 }

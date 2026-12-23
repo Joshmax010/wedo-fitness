@@ -2,15 +2,7 @@ package com.example.nutrition.ui.screens
 
 import android.app.DatePickerDialog
 import com.example.nutrition.ui.components.ObserveUiEvents
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.DisposableEffect
@@ -18,7 +10,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import com.example.nutrition.ui.components.NutritionField
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
@@ -168,6 +159,7 @@ fun BodyStatsScreen(
                     uiState.records.reversed().forEach { record ->
                         BodyRecordItem(
                             record = record,
+                            isEditing = uiState.editing && uiState.selectedDate == record.dateStr,
                             onEdit = { viewModel.editRecord(record); editRequest++ },
                             onDelete = { viewModel.requestDelete(record.dateStr) }
                         )
@@ -206,16 +198,11 @@ private fun BodyRecordFormCard(
 ) {
     val reducedMotion = LocalReducedMotion.current
     val focusManager = LocalFocusManager.current
-    val borderColor by animateColorAsState(
-        targetValue = if (uiState.editing) Primary.copy(alpha = 0.45f) else Color.Transparent,
-        animationSpec = MotionTokens.colorSpec(200),
-        label = "bodyFormEditBorder"
-    )
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        border = BorderStroke(1.dp, borderColor),
+        border = if (uiState.editing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
@@ -228,23 +215,13 @@ private fun BodyRecordFormCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedContent(
-                    targetState = uiState.editing,
-                    transitionSpec = { fadeIn(MotionTokens.fade(150)) togetherWith fadeOut(MotionTokens.fade(120)) },
-                    label = "bodyFormModeTitle"
-                ) { editing ->
-                    Text(
-                        text = if (editing) "编辑身体记录" else "记录身体数据",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (editing) Primary else TextPrimary
-                    )
-                }
-                AnimatedVisibility(
-                    visible = uiState.editing,
-                    enter = fadeIn(MotionTokens.fade(150)),
-                    exit = fadeOut(MotionTokens.fade(120))
-                ) {
+                Text(
+                    text = if (uiState.editing) "编辑身体记录" else "记录身体数据",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (uiState.editing) Primary else TextPrimary
+                )
+                if (uiState.editing) {
                     Text(
                         text = "取消编辑",
                         fontSize = 12.sp,
@@ -252,7 +229,10 @@ private fun BodyRecordFormCard(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable(role = Role.Button, onClick = viewModel::cancelEdit)
+                            .clickable(role = Role.Button) {
+                                focusManager.clearFocus()
+                                viewModel.cancelEdit()
+                            }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
@@ -324,6 +304,7 @@ private fun BodyRecordFormCard(
 @Composable
 private fun BodyRecordItem(
     record: BodyRecord,
+    isEditing: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -335,6 +316,7 @@ private fun BodyRecordItem(
             .clickable(interactionSource = itemInteraction, indication = null, onClick = onEdit),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
+        border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Row(
@@ -345,12 +327,34 @@ private fun BodyRecordItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = record.dateStr,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = record.dateStr,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    if (isEditing) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Primary.copy(alpha = 0.14f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "编辑中",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "体重 ${String.format(Locale.US, "%.1f", record.weightKg)} kg" +
                         (record.bodyFatPercent?.let { " · 体脂 ${String.format(Locale.US, "%.1f", it)}%" } ?: "") +

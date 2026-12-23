@@ -1,17 +1,12 @@
 package com.example.nutrition.ui.screens
 
 import com.example.nutrition.ui.components.ObserveUiEvents
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.SideEffect
@@ -52,7 +47,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.nutrition.ui.components.DataLoadError
@@ -263,6 +257,7 @@ fun RecordScreen(
                                 RecordItem(
                                     record = record,
                                     isDismissed = uiState.deleteConfirm?.id == record.id,
+                                    isEditing = uiState.editingId == record.id,
                                     onEdit = { id -> viewModel.editRecord(id); editRequest++ },
                                     onDelete = { id -> viewModel.requestDelete(id) }
                                 )
@@ -357,11 +352,6 @@ private fun FormCard(
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val isEditing = editingId != null
-    val borderColor by animateColorAsState(
-        targetValue = if (isEditing) Primary.copy(alpha = 0.45f) else Color.Transparent,
-        animationSpec = MotionTokens.colorSpec(200),
-        label = "formEditBorder"
-    )
 
     Card(
         modifier = modifier
@@ -369,7 +359,7 @@ private fun FormCard(
             .padding(horizontal = 12.dp, vertical = 2.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        border = BorderStroke(1.dp, borderColor),
+        border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
@@ -377,20 +367,14 @@ private fun FormCard(
                 .padding(12.dp)
                 .animateContentSize(MotionTokens.fluidIntSize(reducedMotion))
         ) {
-            // 标题
-            AnimatedContent(
-                targetState = isEditing,
-                transitionSpec = { fadeIn(MotionTokens.fade(150)) togetherWith fadeOut(MotionTokens.fade(120)) },
-                label = "formModeTitle"
-            ) { editing ->
-                Text(
-                    text = if (editing) "编辑记录" else "新增记录",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (editing) Primary else TextPrimary,
-                    modifier = Modifier.padding(bottom = 6.dp)
-                )
-            }
+            // 标题（随 editingId 同步瞬时切换，避免交叉淡入重影）
+            Text(
+                text = if (isEditing) "编辑记录" else "新增记录",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isEditing) Primary else TextPrimary,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
 
             // 第一行：食物名称 + 克重（带模板自动补全）
             Column {
@@ -548,20 +532,13 @@ private fun FormCard(
                 }
             }
 
-            // 按钮区域
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AnimatedVisibility(
-                    visible = isEditing,
-                    enter = if (reducedMotion) fadeIn(MotionTokens.reducedTween())
-                    else expandHorizontally(MotionTokens.fluidIntSize()) + fadeIn(MotionTokens.fade(150)),
-                    exit = if (reducedMotion) fadeOut(MotionTokens.reducedTween())
-                    else shrinkHorizontally(MotionTokens.snappy()) + fadeOut(MotionTokens.fade(120)),
-                    modifier = if (isEditing) Modifier.weight(1f) else Modifier
+            // 按钮区域（互斥视图块切换，杜绝宽度挤压与文案叠影）
+            if (isEditing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val cancelInteraction = remember { MutableInteractionSource() }
                     OutlinedButton(
@@ -569,40 +546,62 @@ private fun FormCard(
                         interactionSource = cancelInteraction,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .height(38.dp)
                             .fluidPress(pressedScale = 0.96f, interactionSource = cancelInteraction),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("取消编辑", color = TextSecondary, fontSize = 13.sp, maxLines = 1)
+                        Text(
+                            text = "取消编辑",
+                            color = TextSecondary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    val updateInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = { focusManager.clearFocus(); onSave() },
+                        interactionSource = updateInteraction,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .fluidPress(pressedScale = 0.96f, interactionSource = updateInteraction),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                    ) {
+                        Text(
+                            text = "更新",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
-
+            } else {
                 val saveInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = { focusManager.clearFocus(); onSave() },
                     interactionSource = saveInteraction,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
                         .height(38.dp)
                         .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
                     shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Primary
-                    )
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
                 ) {
-                    AnimatedContent(
-                        targetState = isEditing,
-                        transitionSpec = { fadeIn(MotionTokens.fade(140)) togetherWith fadeOut(MotionTokens.fade(100)) },
-                        label = "saveBtnLabel"
-                    ) { editing ->
-                        Text(
-                            text = if (editing) "更新" else "保存",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = "保存",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

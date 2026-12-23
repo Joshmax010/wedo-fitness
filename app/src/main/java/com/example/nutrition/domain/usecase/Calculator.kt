@@ -1,9 +1,12 @@
 package com.example.nutrition.domain.usecase
 
+import com.example.nutrition.domain.model.BodyRecord
 import com.example.nutrition.domain.model.DayRecords
 import com.example.nutrition.domain.model.MealKey
 import com.example.nutrition.domain.model.MealRecord
 import com.example.nutrition.domain.model.NutritionTargets
+import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -63,6 +66,19 @@ object Calculator {
         val nutrientRates: List<NutrientRate>,
         val microTable: List<MicroTableRow>,
         val dailyData: List<DayAggregate>
+    )
+
+    /** 周报粘性与趋势洞察（连续记录、环比上周、体重变化、自动成就标签） */
+    data class WeeklyInsights(
+        val streakDays: Int = 0,
+        val recordedDaysInWeek: Int = 0,
+        val prevWeekHasData: Boolean = false,
+        val achievementDaysDelta: Int? = null,
+        val avgCaloriesDelta: Int? = null,
+        val latestWeightKg: Double? = null,
+        val weightDeltaKg: Double? = null,
+        val badgeText: String = "",
+        val comparisonText: String? = null
     )
 
     // ==================== 计算函数 ====================
@@ -247,6 +263,123 @@ object Calculator {
             nutrientRates = nutrientRates,
             microTable = microTable,
             dailyData = dailyData
+        )
+    }
+
+    /**
+     * 计算截至 anchorDate（不超过 today）的连续记录天数。
+     * 若当天尚无记录但昨天有记录，则从昨天起算，避免当日首餐录入前中断连续感。
+     */
+    fun calcStreakDays(
+        allRecords: Map<String, DayRecords>,
+        anchorDate: LocalDate,
+        today: LocalDate = LocalDate.now()
+    ): Int {
+        fun hasCalories(date: LocalDate): Boolean {
+            val day = allRecords[DateUtils.formatDate(date)] ?: return false
+            return aggregateDay(day).calories > 0
+        }
+
+        var cursor = minOf(anchorDate, today)
+        if (cursor == today && !hasCalories(cursor)) {
+            cursor = cursor.minusDays(1)
+        }
+
+        var streak = 0
+        while (streak < 366 && hasCalories(cursor)) {
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+
+    /**
+     * 计算周报粘性与趋势洞察（纯函数）
+     */
+    fun calcWeeklyInsights(
+        weekSummary: WeekSummary,
+        prevWeekSummary: WeekSummary?,
+        allRecords: Map<String, DayRecords>,
+        weekDates: List<String>,
+        bodyRecords: List<BodyRecord>,
+        today: LocalDate = LocalDate.now()
+    ): WeeklyInsights {
+        val recordedDaysInWeek = weekSummary.dailyData.count { it.calories > 0 }
+        val weekEnd = weekDates.lastOrNull()?.let { DateUtils.parseDate(it) } ?: today
+        val streakDays = calcStreakDays(allRecords, weekEnd, today)
+
+        val prevHasData = prevWeekSummary != null &&
+            (prevWeekSummary.avgCalories > 0 || prevWeekSummary.dailyData.any { it.calories > 0 })
+        val achievementDaysDelta = if (prevHasData) {
+            weekSummary.achievementDays - prevWeekSummary!!.achievementDays
+        } else {
+            null
+        }
+        val avgCaloriesDelta = if (prevHasData) {
+            weekSummary.avgCalories - prevWeekSummary!!.avgCalories
+        } else {
+            null
+        }
+
+        val sortedBody = bodyRecords.sortedBy { it.dateStr }
+        val weekStartStr = weekDates.firstOrNull()
+        val weekEndStr = weekDates.lastOrNull()
+        val inWeekBody = if (weekStartStr != null && weekEndStr != null) {
+            sortedBody.filter { it.dateStr in weekStartStr..weekEndStr }
+        } else {
+            emptyList()
+        }
+        val latestInWeek = inWeekBody.lastOrNull()
+        val baseline = when {
+            inWeekBody.size >= 2 -> inWeekBody.first()
+            weekStartStr != null -> sortedBody.lastOrNull { it.dateStr < weekStartStr }
+            else -> null
+        }
+        val latestWeightKg = latestInWeek?.weightKg?.takeIf { it.isFinite() }?.let { roundOne(it) }
+        val weightDeltaKg = if (
+            latestInWeek != null &&
+            baseline != null &&
+            latestInWeek.weightKg.isFinite() &&
+            baseline.weightKg.isFinite()
+        ) {
+            roundOne(latestInWeek.weightKg - baseline.weightKg)
+        } else {
+            null
+        }
+
+        val proteinRate = weekSummary.nutrientRates.find { it.name == "蛋白质" }?.rate ?: 0.0
+        val badgeText = when {
+            weekSummary.achievementDays >= 7 -> "全勤自律 · 7天全达标"
+            weekSummary.achievementDays >= 5 && proteinRate >= 95.0 -> "控卡稳健 · 蛋白充沛"
+            weekSummary.achievementDays >= 5 -> "节奏稳健 · 高效控卡"
+            streakDays >= 14 -> "长期主义 · 连续打卡"
+            recordedDaysInWeek >= 7 -> "每日坚持 · 完整记录"
+            recordedDaysInWeek >= 4 -> "稳步记录 · 持续进阶"
+            else -> "坚持记录 · 每一餐都算数"
+        }
+
+        val comparisonText = when {
+            achievementDaysDelta != null && achievementDaysDelta > 0 ->
+                "较上周多达标 $achievementDaysDelta 天"
+            achievementDaysDelta != null && achievementDaysDelta < 0 ->
+                "较上周少达标 ${-achievementDaysDelta} 天"
+            avgCaloriesDelta != null && avgCaloriesDelta != 0 -> {
+                val sign = if (avgCaloriesDelta > 0) "+" else "−"
+                "日均热量较上周 $sign${abs(avgCaloriesDelta)} kcal"
+            }
+            else -> null
+        }
+
+        return WeeklyInsights(
+            streakDays = streakDays,
+            recordedDaysInWeek = recordedDaysInWeek,
+            prevWeekHasData = prevHasData,
+            achievementDaysDelta = achievementDaysDelta,
+            avgCaloriesDelta = avgCaloriesDelta,
+            latestWeightKg = latestWeightKg,
+            weightDeltaKg = weightDeltaKg,
+            badgeText = badgeText,
+            comparisonText = comparisonText
         )
     }
 

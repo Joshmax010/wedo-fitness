@@ -3,6 +3,9 @@ package com.example.nutrition.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nutrition.domain.constants.NutrientConstants
+import com.example.nutrition.domain.model.BodyRecord
+import com.example.nutrition.domain.model.DayRecords
+import com.example.nutrition.domain.model.NutritionTargets
 import com.example.nutrition.domain.repository.LocalStorageRepository
 import com.example.nutrition.domain.usecase.Calculator
 import com.example.nutrition.domain.usecase.DateUtils
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.IsoFields
 import java.time.temporal.TemporalAdjusters
 
 /**
@@ -71,6 +75,7 @@ class WeeklyViewModel(
 
     data class UiState(
         val weekRange: String = "",
+        val weekOfYear: Int = 0,
         val hasData: Boolean = false,
         val caloriePoints: List<CaloriePoint> = emptyList(),
         val nutrientBars: List<NutrientBar> = emptyList(),
@@ -78,6 +83,7 @@ class WeeklyViewModel(
         val summary: SummaryGrid? = null,
         val nutrientRates: List<NutrientRateRow> = emptyList(),
         val microTable: List<MicroRow> = emptyList(),
+        val insights: Calculator.WeeklyInsights = Calculator.WeeklyInsights(),
         val reportText: String = "",
         val canGoNext: Boolean = false,
         val dataError: String? = null
@@ -101,21 +107,38 @@ class WeeklyViewModel(
             _uiState.update { it.copy(dataError = message) }
         }) {
             val weekDates = getWeekDates(monday)
+            val prevWeekDates = getWeekDates(monday.minusWeeks(1))
             val weekRange = DateUtils.formatWeekRange(monday)
+            val weekOfYear = monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
 
-            // 读取目标配置与当前周日期范围内的记录（避免全量加载历史记录）
-            val start = weekDates.first()
-            val end = weekDates.last()
-            combine(repository.getTargets(), repository.getRecordsByDateRange(start, end)) { targets, records ->
-                (targets ?: NutrientConstants.getDefaultTargets()) to records
-            }.collect { (targets, allRecords) ->
+            // 扩大查询窗口以支持连续打卡天数与上周环比计算（仍避免全量历史拉取）
+            val today = LocalDate.now()
+            val queryStart = DateUtils.formatDate(monday.minusDays(90))
+            val queryEnd = DateUtils.formatDate(maxOf(monday.plusDays(6), today))
+            combine(
+                repository.getTargets(),
+                repository.getRecordsByDateRange(queryStart, queryEnd),
+                repository.getAllBodyRecords()
+            ) { targets: NutritionTargets?, records: Map<String, DayRecords>, bodyRecords: List<BodyRecord> ->
+                Triple(targets ?: NutrientConstants.getDefaultTargets(), records, bodyRecords)
+            }.collect { (targets, allRecords, bodyRecords) ->
                 val weekSummary = Calculator.calcWeekSummary(allRecords, weekDates, targets)
-                val currentMonday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val prevWeekSummary = Calculator.calcWeekSummary(allRecords, prevWeekDates, targets)
+                val insights = Calculator.calcWeeklyInsights(
+                    weekSummary = weekSummary,
+                    prevWeekSummary = prevWeekSummary,
+                    allRecords = allRecords,
+                    weekDates = weekDates,
+                    bodyRecords = bodyRecords,
+                    today = today
+                )
+                val currentMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
                 _uiState.update {
                     it.copy(
                         dataError = null,
                         weekRange = weekRange,
+                        weekOfYear = weekOfYear,
                         canGoNext = monday < currentMonday,
                         targetCalories = targets.calories,
                         hasData = weekSummary.avgCalories > 0 ||
@@ -160,6 +183,8 @@ class WeeklyViewModel(
                                 rate = row.rate
                             )
                         },
+                        // 粘性与趋势洞察
+                        insights = insights,
                         // 周报文本
                         reportText = Calculator.generateWeekReportText(weekSummary, weekRange)
                     )

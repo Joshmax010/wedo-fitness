@@ -17,6 +17,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,8 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nutrition.NutritionApp
+import com.example.nutrition.domain.usecase.Calculator
 import com.example.nutrition.ui.charts.CaloriesLineChart
 import com.example.nutrition.ui.charts.NutrientBarChart
+import com.example.nutrition.ui.share.WeeklyShareData
 import com.example.nutrition.ui.motion.DirectionalSlideText
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
@@ -97,6 +104,7 @@ fun WeeklyScreen(
 
     // 页面状态（单一 UiState）
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showShareSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadData()
@@ -140,6 +148,7 @@ fun WeeklyScreen(
                             SummaryCard(
                                 summary = summary,
                                 nutrientRates = uiState.nutrientRates,
+                                insights = uiState.insights,
                                 onCopyReport = {
                                     val text = viewModel.getReportText(includeMicros = appearance.showMicronutrients)
                                     val copied = copyToClipboard(context, text)
@@ -148,7 +157,8 @@ fun WeeklyScreen(
                                         if (copied) "周报已复制" else "复制失败",
                                         Toast.LENGTH_SHORT
                                     ).show()
-                                }
+                                },
+                                onShareImage = { showShareSheet = true }
                             )
                         }
 
@@ -175,6 +185,29 @@ fun WeeklyScreen(
                     }
                 }
             }
+        }
+
+        // 周报分享图预览与导出弹窗
+        val shareSummary = uiState.summary
+        if (showShareSheet && shareSummary != null) {
+            val shareData = remember(uiState) {
+                WeeklyShareData(
+                    weekRange = uiState.weekRange,
+                    weekOfYear = uiState.weekOfYear,
+                    avgCalories = shareSummary.avgCalories,
+                    targetCalories = uiState.targetCalories,
+                    avgProtein = shareSummary.avgProtein,
+                    achievementDays = shareSummary.achievementDays,
+                    totalGap = shareSummary.totalGap,
+                    caloriePoints = uiState.caloriePoints,
+                    nutrientRates = uiState.nutrientRates,
+                    insights = uiState.insights
+                )
+            }
+            WeeklyShareSheet(
+                data = shareData,
+                onDismissRequest = { showShareSheet = false }
+            )
         }
     }
 }
@@ -311,11 +344,14 @@ private fun ChartCard(content: @Composable () -> Unit) {
 
 // ==================== 周报摘要卡片 ====================
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SummaryCard(
     summary: WeeklyViewModel.SummaryGrid,
     nutrientRates: List<WeeklyViewModel.NutrientRateRow>,
-    onCopyReport: () -> Unit
+    insights: Calculator.WeeklyInsights,
+    onCopyReport: () -> Unit,
+    onShareImage: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -332,8 +368,43 @@ private fun SummaryCard(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 6.dp)
             )
+
+            // 粘性洞察标签（连续记录 / 周度短评 / 环比上周 / 体重变化）
+            val streakLabel = when {
+                insights.streakDays >= 2 -> "已连续记录 ${insights.streakDays} 天"
+                insights.recordedDaysInWeek > 0 -> "本周记录 ${insights.recordedDaysInWeek} 天"
+                else -> null
+            }
+            val weightLabel = insights.latestWeightKg?.let { w ->
+                val wStr = if (w % 1.0 == 0.0) w.toInt().toString() else String.format(java.util.Locale.US, "%.1f", w)
+                val delta = insights.weightDeltaKg
+                when {
+                    delta == null -> "本周体重 ${wStr}kg"
+                    delta == 0.0 -> "本周体重 ${wStr}kg · 持平"
+                    delta > 0 -> "本周体重 ${wStr}kg (+${String.format(java.util.Locale.US, "%.1f", delta)})"
+                    else -> "本周体重 ${wStr}kg (−${String.format(java.util.Locale.US, "%.1f", kotlin.math.abs(delta))})"
+                }
+            }
+            val neutralChips = listOfNotNull(insights.comparisonText, weightLabel)
+            if (streakLabel != null || insights.badgeText.isNotBlank() || neutralChips.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    streakLabel?.let { InsightPill(text = it, accent = true) }
+                    if (insights.badgeText.isNotBlank()) {
+                        InsightPill(text = insights.badgeText, accent = true)
+                    }
+                    neutralChips.forEach { chip ->
+                        InsightPill(text = chip, accent = false)
+                    }
+                }
+            }
 
             val totalGapVal = if (summary.totalGap.isFinite()) summary.totalGap.roundToInt() else 0
             val metrics = listOf(
@@ -369,26 +440,84 @@ private fun SummaryCard(
                 NutrientRateRow(rate = rate)
             }
 
-            // 复制按钮
-            val copyInteraction = remember { MutableInteractionSource() }
+            // 底部操作按钮：复制文本 + 生成分享图
             val haptic = LocalHapticFeedback.current
-            OutlinedButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCopyReport()
-                },
-                interactionSource = copyInteraction,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .height(36.dp)
-                    .fluidPress(pressedScale = 0.97f, interactionSource = copyInteraction),
-                shape = RoundedCornerShape(8.dp)
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("复制周报", color = Primary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                val copyInteraction = remember { MutableInteractionSource() }
+                OutlinedButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onCopyReport()
+                    },
+                    interactionSource = copyInteraction,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .fluidPress(pressedScale = 0.96f, interactionSource = copyInteraction),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "复制文本",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                val shareInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onShareImage()
+                    },
+                    interactionSource = shareInteraction,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(38.dp)
+                        .fluidPress(pressedScale = 0.96f, interactionSource = shareInteraction),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "生成分享图",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun InsightPill(text: String, accent: Boolean) {
+    val bgColor = if (accent) Primary.copy(alpha = 0.12f) else com.example.nutrition.ui.theme.BgTag
+    val textColor = if (accent) Primary else TextSecondary
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
