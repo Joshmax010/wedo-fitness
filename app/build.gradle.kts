@@ -1,5 +1,6 @@
-import java.util.Properties
+import java.io.File
 import java.io.FileInputStream
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -9,9 +10,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// 签名配置：读取本地 keystore.properties（已被 .gitignore 排除）。
+// 签名配置：优先读取外部隔离构建传入的 -Pwedo.keystoreProps，其次回退到本地 keystore.properties。
 // 文件缺失时退化为 unsigned 构建，不影响他人克隆编译。
-val keystorePropsFile = rootProject.file("keystore.properties")
+val keystorePropsFile = providers.gradleProperty("wedo.keystoreProps").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+    ?: rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) load(FileInputStream(keystorePropsFile))
 }
@@ -33,7 +37,9 @@ android {
     signingConfigs {
         create("release") {
             if (keystorePropsFile.exists()) {
-                storeFile = rootProject.file(keystoreProps["storeFile"] as String)
+                val rawStore = keystoreProps["storeFile"] as String
+                val candidate = File(rawStore)
+                storeFile = if (candidate.isAbsolute) candidate else File(keystorePropsFile.parentFile, rawStore)
                 storePassword = keystoreProps["storePassword"] as String
                 keyAlias = keystoreProps["keyAlias"] as String
                 keyPassword = keystoreProps["keyPassword"] as String
