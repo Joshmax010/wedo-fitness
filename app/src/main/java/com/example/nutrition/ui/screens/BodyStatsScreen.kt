@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -126,7 +126,7 @@ fun BodyStatsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     colors = CardDefaults.cardColors(containerColor = BgCard),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
@@ -200,7 +200,7 @@ private fun BodyRecordFormCard(
     val focusManager = LocalFocusManager.current
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         border = if (uiState.editing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -228,7 +228,7 @@ private fun BodyRecordFormCard(
                         color = Primary,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(AppShapes.Tag)
                             .clickable(role = Role.Button) {
                                 focusManager.clearFocus()
                                 viewModel.cancelEdit()
@@ -243,7 +243,7 @@ private fun BodyRecordFormCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Control)
                     .clickable {
                         val parsed = DateUtils.parseDate(uiState.selectedDate)
                         DatePickerDialog(
@@ -291,7 +291,7 @@ private fun BodyRecordFormCard(
                     .padding(top = 8.dp)
                     .height(38.dp)
                     .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text(if (uiState.editing) "更新记录" else "保存记录", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -314,7 +314,7 @@ private fun BodyRecordItem(
             .fillMaxWidth()
             .fluidPress(pressedScale = 0.985f, interactionSource = itemInteraction)
             .clickable(interactionSource = itemInteraction, indication = null, onClick = onEdit),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -340,7 +340,7 @@ private fun BodyRecordItem(
                     if (isEditing) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(AppShapes.Tag)
                                 .background(Primary.copy(alpha = 0.14f))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
@@ -374,7 +374,7 @@ private fun BodyRecordItem(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(AppShapes.Tag)
                     .clickable(role = Role.Button, onClick = onDelete)
                     .semantics { contentDescription = "删除 ${record.dateStr} 身体记录" }
                     .padding(horizontal = 10.dp, vertical = 8.dp),

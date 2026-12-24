@@ -30,7 +30,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -279,7 +280,7 @@ private fun WeekBar(
             color = Primary,
             modifier = Modifier
                 .fluidPress(pressedScale = 0.85f, interactionSource = prevInteraction)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(AppShapes.Control)
                 .clickable(
                     interactionSource = prevInteraction,
                     indication = null,
@@ -311,7 +312,7 @@ private fun WeekBar(
             color = nextColor,
             modifier = Modifier
                 .fluidPress(enabled = canGoNext, pressedScale = 0.85f, interactionSource = nextInteraction)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(AppShapes.Control)
                 .clickable(
                     enabled = canGoNext,
                     interactionSource = nextInteraction,
@@ -366,7 +367,7 @@ private fun ChartCard(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -391,7 +392,7 @@ private fun SummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -494,7 +495,7 @@ private fun SummaryCard(
                         .weight(1f)
                         .height(38.dp)
                         .fluidPress(pressedScale = 0.96f, interactionSource = copyInteraction),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = AppShapes.Control
                 ) {
                     Text(
                         text = "复制文本",
@@ -519,7 +520,7 @@ private fun SummaryCard(
                         .weight(1.25f)
                         .height(38.dp)
                         .fluidPress(pressedScale = 0.96f, interactionSource = shareInteraction),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = AppShapes.Control
                 ) {
                     Text(
                         text = "生成分享图",
@@ -540,7 +541,7 @@ private fun InsightPill(text: String, accent: Boolean) {
     val textColor = if (accent) Primary else TextSecondary
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(AppShapes.Tag)
             .background(bgColor)
             .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
@@ -608,7 +609,7 @@ private fun NutrientRateRow(rate: WeeklyViewModel.NutrientRateRow) {
             modifier = Modifier
                 .weight(1f)
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(AppShapes.Pill)
         ) {
             drawRect(color = trackColor, size = size)
             val fillWidth = (size.width * animatedFraction).coerceIn(0f, size.width)
@@ -641,7 +642,7 @@ private fun MicroTableCard(rows: List<WeeklyViewModel.MicroRow>) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -741,7 +742,7 @@ private fun MonthCalendarSection(
             color = Primary,
             modifier = Modifier
                 .fluidPress(pressedScale = 0.85f, interactionSource = prevInteraction)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(AppShapes.Control)
                 .clickable(interactionSource = prevInteraction, indication = null, role = Role.Button) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onPrevMonth()
@@ -765,7 +766,7 @@ private fun MonthCalendarSection(
             color = if (canGoNextMonth) Primary else Primary.copy(alpha = 0.28f),
             modifier = Modifier
                 .fluidPress(enabled = canGoNextMonth, pressedScale = 0.85f, interactionSource = nextInteraction)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(AppShapes.Control)
                 .clickable(
                     enabled = canGoNextMonth,
                     interactionSource = nextInteraction,
@@ -795,7 +796,7 @@ private fun MonthCalendarSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -820,7 +821,7 @@ private fun MonthCalendarSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -833,14 +834,16 @@ private fun MonthCalendarSection(
                 }
             }
 
-            val cells = buildList<Calculator.MonthCalendarDay?> {
-                repeat(calendar.leadingEmptyCells) { add(null) }
-                addAll(calendar.days)
-                val remainder = size % 7
-                if (remainder != 0) repeat(7 - remainder) { add(null) }
+            val weeks = remember(calendar) {
+                buildList<Calculator.MonthCalendarDay?> {
+                    repeat(calendar.leadingEmptyCells) { add(null) }
+                    addAll(calendar.days)
+                    val remainder = size % 7
+                    if (remainder != 0) repeat(7 - remainder) { add(null) }
+                }.chunked(7)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                cells.chunked(7).forEach { week ->
+                weeks.forEach { week ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -866,10 +869,10 @@ private fun MonthCalendarSection(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(38.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(AppShapes.Control)
                                         .background(cellBg)
                                         .then(
-                                            if (isSelected) Modifier.border(1.5.dp, TextPrimary, RoundedCornerShape(8.dp))
+                                            if (isSelected) Modifier.border(1.5.dp, TextPrimary, AppShapes.Control)
                                             else Modifier
                                         )
                                         .clickable(enabled = day.status != Calculator.DayAttainment.FUTURE) {
@@ -890,7 +893,7 @@ private fun MonthCalendarSection(
                                             Box(
                                                 modifier = Modifier
                                                     .size(3.5.dp)
-                                                    .clip(RoundedCornerShape(50))
+                                                    .clip(CircleShape)
                                                     .background(if (day.status == Calculator.DayAttainment.ACHIEVED) TextInverse else Primary)
                                             )
                                         }
@@ -925,7 +928,7 @@ private fun MonthCalendarSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = AppShapes.Card,
             colors = CardDefaults.cardColors(containerColor = BgCard),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
@@ -972,7 +975,7 @@ private fun MonthCalendarSection(
                     interactionSource = actionInteraction,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppShapes.Control,
                     modifier = Modifier
                         .height(34.dp)
                         .fluidPress(pressedScale = 0.96f, interactionSource = actionInteraction)
@@ -1008,7 +1011,7 @@ private fun MonthMetricCell(value: String, label: String, modifier: Modifier = M
 @Composable
 private fun CalendarLegend(color: androidx.compose.ui.graphics.Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(modifier = Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Box(modifier = Modifier.size(9.dp).clip(AppShapes.Micro).background(color))
         Text(text = label, fontSize = 10.sp, color = TextSecondary)
     }
 }

@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -92,7 +92,7 @@ fun DateNavigationBar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fluidPress(pressedScale = 0.96f, interactionSource = dateInteraction)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Control)
                     .clickable(
                         interactionSource = dateInteraction,
                         indication = null,
@@ -120,7 +120,7 @@ fun DateNavigationBar(
                     if (isToday) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(AppShapes.Tag)
                                 .background(Primary.copy(alpha = 0.15f))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {

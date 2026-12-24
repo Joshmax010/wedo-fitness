@@ -27,7 +27,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -57,7 +59,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nutrition.ui.theme.BgCard
+import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.BgTag
+import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
 
@@ -163,8 +167,8 @@ fun <T> FluidSegmentedTabs(
     onSelect: (T) -> Unit,
     label: (T) -> String,
     modifier: Modifier = Modifier,
-    containerColor: Color = BgTag,
-    pillColor: Color = BgCard,
+    containerColor: Color = if (BgMain.luminance() < 0.5f) Color(0xFF1E1F24) else BgTag,
+    pillColor: Color = if (BgMain.luminance() < 0.5f) Color(0xFF34363E) else BgCard,
     selectedTextColor: Color = TextPrimary,
     unselectedTextColor: Color = TextSecondary
 ) {
@@ -177,7 +181,7 @@ fun <T> FluidSegmentedTabs(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(AppShapes.Pill)
             .background(containerColor)
             .padding(trackPadding)
     ) {
@@ -212,8 +216,8 @@ fun <T> FluidSegmentedTabs(
                     scaleY = pillScaleY
                     scaleX = pillScaleX
                 }
-                .shadow(elevation = 1.dp, shape = RoundedCornerShape(7.dp), clip = false)
-                .clip(RoundedCornerShape(7.dp))
+                .shadow(elevation = 1.dp, shape = AppShapes.Pill, clip = false)
+                .clip(AppShapes.Pill)
                 .background(pillColor)
         )
 
@@ -245,7 +249,7 @@ fun <T> FluidSegmentedTabs(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(AppShapes.Pill)
                         .clickable(
                             interactionSource = itemInteraction,
                             indication = null,
@@ -341,4 +345,83 @@ fun Modifier.errorShake(
     }
 
     graphicsLayer { translationX = offsetX.value }
+}
+
+/**
+ * 仿 iOS 极简无边框流体开关 (FluidSwitch)
+ *
+ * - 去掉 M3 Switch 的厚重灰边与关闭态缩小圆点，改用平滑胶囊轨道 + 统一纯白带柔光圆钮；
+ * - 原生 1:1 尺寸渲染（46×26dp），避免 scale 缩放带来的边缘发虚；
+ * - 按压时圆钮向内轻微弹性拉长（22dp → 26dp），配合物理弹簧滑动与触觉反馈。
+ */
+@Composable
+fun FluidSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val isDark = BgMain.luminance() < 0.5f
+
+    val checkedTrack = if (isDark) Color(0xFF439A50) else Primary
+    val uncheckedTrack = if (isDark) Color(0xFF3A3C42) else Color(0xFFDCDFE5)
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) checkedTrack else uncheckedTrack,
+        animationSpec = MotionTokens.colorSpec(180),
+        label = "fluidSwitchTrack"
+    )
+
+    val targetThumbWidth = if (enabled && !reducedMotion && pressed) 26.dp else 22.dp
+    val thumbWidth by animateDpAsState(
+        targetValue = targetThumbWidth,
+        animationSpec = MotionTokens.snappyDp(reducedMotion),
+        label = "fluidSwitchThumbWidth"
+    )
+    val targetThumbOffset = if (checked) 42.dp - thumbWidth else 0.dp
+    val thumbOffset by animateDpAsState(
+        targetValue = targetThumbOffset,
+        animationSpec = MotionTokens.snappyDp(reducedMotion),
+        label = "fluidSwitchThumbOffset"
+    )
+
+    val toggleModifier = if (onCheckedChange != null) {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            interactionSource = source,
+            indication = null
+        ) { next ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onCheckedChange(next)
+        }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .width(46.dp)
+            .height(26.dp)
+            .clip(AppShapes.Pill)
+            .background(trackColor.copy(alpha = if (enabled) 1f else 0.5f))
+            .then(toggleModifier)
+            .padding(2.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(thumbWidth)
+                .height(22.dp)
+                .shadow(elevation = 2.dp, shape = AppShapes.Pill, clip = false)
+                .clip(AppShapes.Pill)
+                .background(Color.White)
+        )
+    }
 }

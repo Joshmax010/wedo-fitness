@@ -45,7 +45,7 @@ object UpdateNotifier {
                 CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "当检测到 WeDo 新版本时发送一次提醒"
+                description = "当检测到 WeDo健康 新版本时发送一次提醒"
             }
             manager.createNotificationChannel(channel)
 
@@ -68,7 +68,7 @@ object UpdateNotifier {
 
             val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("WeDo 发现新版本 v${info.versionName}")
+                .setContentTitle("WeDo健康 发现新版本 v${info.versionName}")
                 .setContentText(contentText)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
                 .setContentIntent(pendingIntent)

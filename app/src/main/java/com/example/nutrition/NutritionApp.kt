@@ -49,8 +49,16 @@ class NutritionApp : Application() {
             }
         }
 
-        // 恢复已开启的本地定时提醒
-        ReminderScheduler.rescheduleAllEnabled(this)
+        // 恢复已开启的本地定时提醒（移至后台线程，避免阻塞冷启动主线程）
+        appScope.launch {
+            try {
+                ReminderScheduler.rescheduleAllEnabled(this@NutritionApp)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("NutritionApp", "Unable to reschedule reminders", e)
+            }
+        }
 
         // 启动时静默检测版本更新（遵循设置开关，离线/超时静默失败）
         appScope.launch {

@@ -12,16 +12,18 @@ import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.res.painterResource
 import com.example.nutrition.BuildConfig
 import com.example.nutrition.R
 import com.example.nutrition.ui.components.ObserveUiEvents
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -29,7 +31,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.nutrition.ui.components.CompactTextField
 import com.example.nutrition.ui.components.NutritionField
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.graphics.graphicsLayer
+import com.example.nutrition.ui.motion.FluidSwitch
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
 import com.example.nutrition.ui.motion.errorShake
@@ -41,16 +43,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,7 +74,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -91,6 +99,7 @@ import com.example.nutrition.domain.usecase.UnitConverter
 import com.example.nutrition.ui.components.NutrientPicker
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
+import com.example.nutrition.ui.theme.BgTag
 import com.example.nutrition.ui.theme.Error
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPrimary
@@ -98,6 +107,7 @@ import com.example.nutrition.ui.theme.TextSecondary
 import com.example.nutrition.ui.theme.TextPlaceholder
 import com.example.nutrition.ui.theme.Warning
 import com.example.nutrition.ui.theme.LocalAppearance
+import com.example.nutrition.ui.theme.LocalThemeTransition
 import com.example.nutrition.ui.theme.ThemeMode
 import com.example.nutrition.viewmodel.SettingsViewModel
 
@@ -131,7 +141,6 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     com.example.nutrition.ui.navigation.TrackRootTitleScroll { scrollState.value.toFloat() }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showAppearance by remember { mutableStateOf(false) }
     var shakeTrigger by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
@@ -141,7 +150,7 @@ fun SettingsScreen(
     // 一次性事件（Toast + 校验报错震动）
     ObserveUiEvents(
         events = viewModel.events,
-        blocked = uiState.showCalcDialog || uiState.showImportModal || uiState.showClearConfirm || uiState.showNutrientPicker || showAppearance,
+        blocked = uiState.showCalcDialog || uiState.showImportModal || uiState.showClearConfirm || uiState.showNutrientPicker,
         onToast = { msg -> if (!msg.startsWith("已")) shakeTrigger++ }
     )
 
@@ -224,7 +233,7 @@ fun SettingsScreen(
                     }
 
                     SettingsMenuCard("偏好与显示") {
-                        DataRow("外观", appearance.mode.label) { showAppearance = true }
+                        InlineAppearanceRow()
                         SwitchRow(
                             title = "显示微量营养素",
                             subtitle = "在首页、记录页及趋势周报中展开微量营养素明细",
@@ -263,15 +272,6 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-        }
-
-        if (showAppearance) {
-            AlertDialog(
-                onDismissRequest = { showAppearance = false },
-                title = { Text("外观", color = TextPrimary) },
-                text = { AppearanceChoices() },
-                confirmButton = { TextButton(onClick = { showAppearance = false }) { Text("完成") } }
-            )
         }
 
         // ========== 推荐值预览弹窗 ==========
@@ -319,7 +319,7 @@ fun SettingsScreen(
 private fun SettingsMenuCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -328,19 +328,122 @@ private fun SettingsMenuCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun AppearanceChoices() {
+private fun InlineAppearanceRow() {
     val appearance = LocalAppearance.current
-    Column(Modifier.selectableGroup()) {
-        ThemeMode.entries.forEach { mode ->
+    val themeTransition = LocalThemeTransition.current
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    val origins = remember { mutableStateMapOf<ThemeMode, Offset>() }
+
+    val segmentWidths = remember {
+        mapOf(
+            ThemeMode.SYSTEM to 72.dp,
+            ThemeMode.LIGHT to 48.dp,
+            ThemeMode.DARK to 48.dp
+        )
+    }
+    val segmentOffsets = remember {
+        mapOf(
+            ThemeMode.SYSTEM to 0.dp,
+            ThemeMode.LIGHT to 72.dp,
+            ThemeMode.DARK to 120.dp
+        )
+    }
+
+    val targetOffset = segmentOffsets[appearance.mode] ?: 0.dp
+    val targetWidth = segmentWidths[appearance.mode] ?: 48.dp
+    val thumbOffset by animateDpAsState(
+        targetValue = targetOffset,
+        animationSpec = MotionTokens.snappyDp(reducedMotion),
+        label = "appearanceThumbOffset"
+    )
+    val thumbWidth by animateDpAsState(
+        targetValue = targetWidth,
+        animationSpec = MotionTokens.snappyDp(reducedMotion),
+        label = "appearanceThumbWidth"
+    )
+
+    val isDark = BgMain.luminance() < 0.5f
+    val trackColor = if (isDark) Color(0xFF16171B) else BgTag
+    val thumbColor = if (isDark) Color(0xFF34363E) else BgCard
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "外观",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextPrimary
+        )
+
+        Box(
+            modifier = Modifier
+                .clip(AppShapes.Pill)
+                .background(trackColor)
+                .padding(3.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .width(thumbWidth)
+                    .height(28.dp)
+                    .shadow(elevation = 1.dp, shape = AppShapes.Pill, clip = false)
+                    .clip(AppShapes.Pill)
+                    .background(thumbColor)
+            )
+
             Row(
-                modifier = Modifier.fillMaxWidth().selectable(
-                    selected = appearance.mode == mode, role = Role.RadioButton,
-                    onClick = { appearance.select(mode) }
-                ).padding(vertical = 4.dp),
+                modifier = Modifier.height(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RadioButton(selected = appearance.mode == mode, onClick = null)
-                Text(mode.label, color = TextPrimary)
+                ThemeMode.entries.forEach { mode ->
+                    val isSelected = appearance.mode == mode
+                    val textColor by animateColorAsState(
+                        targetValue = if (isSelected) TextPrimary else TextSecondary,
+                        animationSpec = MotionTokens.colorSpec(160),
+                        label = "appearanceTextColor"
+                    )
+                    val interaction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .width(segmentWidths[mode] ?: 48.dp)
+                            .fillMaxHeight()
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                origins[mode] = Offset(
+                                    pos.x + coords.size.width / 2f,
+                                    pos.y + coords.size.height / 2f
+                                )
+                            }
+                            .fluidPress(pressedScale = 0.94f, interactionSource = interaction)
+                            .clip(AppShapes.Pill)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Tab
+                            ) {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    themeTransition.select(mode, origins[mode])
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }
@@ -357,7 +460,7 @@ private fun TargetsCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -404,7 +507,7 @@ private fun TargetsCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Control)
                     .clickable { viewModel.openNutrientPicker() }
                     .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
@@ -423,7 +526,7 @@ private fun TargetsCard(
                     .padding(top = 6.dp)
                     .height(38.dp)
                     .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text("保存档案与目标", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -443,7 +546,7 @@ private fun FeaturesCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -491,7 +594,7 @@ private fun DataManagementCard(viewModel: SettingsViewModel) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -552,7 +655,7 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -568,13 +671,13 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
                 contentDescription = "WeDo Full Logo",
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(AppShapes.AppIcon)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "WeDo",
+                text = "WeDo健康",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
@@ -604,7 +707,7 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(AppShapes.Control)
                     .background(Primary.copy(alpha = 0.08f))
                     .padding(12.dp)
             ) {
@@ -638,7 +741,7 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Control)
                     .clickable {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/Joshmax010/wedo-fitness".toUri()))
@@ -679,7 +782,7 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Control)
                     .background(com.example.nutrition.ui.theme.Warning.copy(alpha = 0.08f))
                     .padding(12.dp)
             ) {
@@ -737,7 +840,7 @@ private fun ImportModal(viewModel: SettingsViewModel, uiState: SettingsViewModel
                         },
                         textStyle = TextStyle(fontSize = 13.sp),
                         colors = nutritionFieldColors(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Control
                     )
 
                     // 错误提示
@@ -766,7 +869,7 @@ private fun ImportModal(viewModel: SettingsViewModel, uiState: SettingsViewModel
             if (!uiState.showPreview) {
                 Button(
                     onClick = { viewModel.doPreview() },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppShapes.Control,
                     colors = ButtonDefaults.buttonColors(containerColor = Primary)
                 ) {
                     Text("预览", fontWeight = FontWeight.SemiBold)
@@ -774,7 +877,7 @@ private fun ImportModal(viewModel: SettingsViewModel, uiState: SettingsViewModel
             } else {
                 Button(
                     onClick = { viewModel.confirmImport() },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppShapes.Control,
                     colors = ButtonDefaults.buttonColors(containerColor = Primary)
                 ) {
                     Text("确认导入", fontWeight = FontWeight.SemiBold)
@@ -785,14 +888,14 @@ private fun ImportModal(viewModel: SettingsViewModel, uiState: SettingsViewModel
             if (!uiState.showPreview) {
                 OutlinedButton(
                     onClick = { viewModel.hideImport() },
-                    shape = RoundedCornerShape(8.dp)
+                    shape = AppShapes.Control
                 ) {
                     Text("取消", color = TextSecondary)
                 }
             } else {
                 OutlinedButton(
                     onClick = { viewModel.backToEdit() },
-                    shape = RoundedCornerShape(8.dp)
+                    shape = AppShapes.Control
                 ) {
                     Text("返回", color = TextSecondary)
                 }
@@ -848,7 +951,7 @@ private fun ImportPreviewContent(preview: BackupManager.BackupPreview) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(AppShapes.Control)
                 .background(Error.copy(alpha = 0.08f))
                 .padding(10.dp)
         ) {
@@ -899,13 +1002,13 @@ private fun MicroTargetRow(
                 onValueChange = onValueChange,
                 placeholder = "目标值",
                 keyboardType = KeyboardType.Decimal,
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 modifier = Modifier.weight(1f)
             )
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Tag)
                     .clickable(role = Role.Button, onClick = onDelete)
                     .semantics { contentDescription = "删除${micro.name}目标" },
                 contentAlignment = Alignment.Center
@@ -929,10 +1032,15 @@ private fun SwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .fluidPress(pressedScale = 0.985f, interactionSource = rowInteraction)
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(interactionSource = rowInteraction, indication = null) {
+            .clip(AppShapes.Control)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                interactionSource = rowInteraction,
+                indication = null
+            ) { next ->
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange(!checked)
+                onCheckedChange(next)
             }
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -949,20 +1057,10 @@ private fun SwitchRow(
                 Text(text = it, fontSize = 11.sp, color = TextPlaceholder, modifier = Modifier.padding(top = 1.dp))
             }
         }
-        Switch(
+        FluidSwitch(
             checked = checked,
-            onCheckedChange = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange(it)
-            },
-            modifier = Modifier.graphicsLayer {
-                scaleX = 0.84f
-                scaleY = 0.84f
-            },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = Primary
-            )
+            onCheckedChange = null,
+            interactionSource = rowInteraction
         )
     }
 }
@@ -980,7 +1078,7 @@ private fun DataRow(
         modifier = Modifier
             .fillMaxWidth()
             .fluidPress(pressedScale = 0.985f, interactionSource = rowInteraction)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(AppShapes.Control)
             .clickable(interactionSource = rowInteraction, indication = null, onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1068,7 +1166,7 @@ private fun BodyProfileCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -1086,7 +1184,7 @@ private fun BodyProfileCard(
                     Gender.entries.forEach { g ->
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(AppShapes.Tag)
                                 .clickable { viewModel.onGenderInput(g) }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1148,7 +1246,7 @@ private fun BodyProfileCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(AppShapes.Tag)
                         .clickable { viewModel.onActivityLevelInput(level) }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1184,7 +1282,7 @@ private fun BodyProfileCard(
                     .padding(top = 8.dp)
                     .height(38.dp)
                     .fluidPress(pressedScale = 0.96f, interactionSource = calcInteraction),
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text("自动计算推荐值", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1232,7 +1330,7 @@ private fun CalculationDialog(viewModel: SettingsViewModel, uiState: SettingsVie
         confirmButton = {
             Button(
                 onClick = { viewModel.applyCalculatedTargets() },
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text("应用到表单", fontWeight = FontWeight.SemiBold)
@@ -1241,7 +1339,7 @@ private fun CalculationDialog(viewModel: SettingsViewModel, uiState: SettingsVie
         dismissButton = {
             OutlinedButton(
                 onClick = { viewModel.dismissCalcDialog() },
-                shape = RoundedCornerShape(8.dp)
+                shape = AppShapes.Control
             ) {
                 Text("取消", color = TextSecondary)
             }

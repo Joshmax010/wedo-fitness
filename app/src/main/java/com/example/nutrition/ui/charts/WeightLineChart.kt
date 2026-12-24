@@ -40,6 +40,8 @@ fun WeightLineChart(
     val textPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
+    val fillPath = remember { Path() }
+    val linePath = remember { Path() }
     val density = LocalDensity.current
     val leftPadPx = with(density) { 40.dp.toPx() }
     val rightPadPx = with(density) { 16.dp.toPx() }
@@ -124,12 +126,11 @@ fun WeightLineChart(
             }
 
             if (dataPoints.size >= 2) {
-                val fillPath = Path().apply {
-                    moveTo(dataPoints[0].first.x, topPad + chartH)
-                    dataPoints.forEach { lineTo(it.first.x, it.first.y) }
-                    lineTo(dataPoints.last().first.x, topPad + chartH)
-                    close()
-                }
+                fillPath.reset()
+                fillPath.moveTo(dataPoints[0].first.x, topPad + chartH)
+                dataPoints.forEach { fillPath.lineTo(it.first.x, it.first.y) }
+                fillPath.lineTo(dataPoints.last().first.x, topPad + chartH)
+                fillPath.close()
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
@@ -140,11 +141,10 @@ fun WeightLineChart(
                     )
                 )
 
-                val linePath = Path().apply {
-                    moveTo(dataPoints[0].first.x, dataPoints[0].first.y)
-                    for (i in 1 until dataPoints.size) {
-                        lineTo(dataPoints[i].first.x, dataPoints[i].first.y)
-                    }
+                linePath.reset()
+                linePath.moveTo(dataPoints[0].first.x, dataPoints[0].first.y)
+                for (i in 1 until dataPoints.size) {
+                    linePath.lineTo(dataPoints[i].first.x, dataPoints[i].first.y)
                 }
                 drawPath(
                     path = linePath,

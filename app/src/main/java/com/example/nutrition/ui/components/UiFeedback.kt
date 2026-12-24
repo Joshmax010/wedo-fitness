@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -150,8 +150,8 @@ fun FeedbackOverlay(chrome: PageChrome) {
                     color = TextPrimary,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
-                        .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
-                        .background(BgCard, RoundedCornerShape(12.dp))
+                        .shadow(4.dp, AppShapes.Card, clip = false)
+                        .background(BgCard, AppShapes.Card)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite }
                 )

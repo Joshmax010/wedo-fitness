@@ -22,7 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
@@ -272,7 +272,7 @@ private fun QuickTagFilterBar(
                 Box(
                     modifier = Modifier
                         .fluidPress(pressedScale = 0.93f, interactionSource = tagInteraction)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(AppShapes.Pill)
                         .background(pillBg)
                         .clickable(interactionSource = tagInteraction, indication = null) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -292,7 +292,7 @@ private fun QuickTagFilterBar(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(AppShapes.Pill)
                 .background(BgMain)
                 .clickable { onOpenAll() }
                 .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -344,7 +344,7 @@ private fun SelectedTagRow(
             selectedTags.forEach { tag ->
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(AppShapes.Pill)
                         .background(Primary)
                         .clickable(role = Role.Button) { onTagRemove(tag) }
                         .semantics { contentDescription = "取消筛选标签 $tag" }
@@ -409,7 +409,7 @@ private fun SearchBar(
             modifier = Modifier
                 .size(38.dp)
                 .fluidPress(pressedScale = 0.92f, interactionSource = addInteraction)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(AppShapes.Control)
                 .background(Primary.copy(alpha = 0.14f))
                 .clickable(
                     interactionSource = addInteraction,
@@ -439,7 +439,7 @@ private fun TemplateItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -485,7 +485,7 @@ private fun TemplateItem(
                         template.tags.forEach { tag ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(AppShapes.Tag)
                                     .background(BgMain)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
@@ -513,7 +513,7 @@ private fun TemplateItem(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(AppShapes.Tag)
                         .clickable { onEdit(template.id) }
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
@@ -528,7 +528,7 @@ private fun TemplateItem(
                 if (!template.isPreset) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(AppShapes.Tag)
                             .clickable { onDelete(template.id) }
                             .padding(6.dp),
                         contentAlignment = Alignment.Center
@@ -568,7 +568,7 @@ private fun FilterDialog(viewModel: FoodTemplateViewModel, uiState: FoodTemplate
                             val isSelected = tag in uiState.selectedFilterTags
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(AppShapes.Pill)
                                     .background(if (isSelected) Primary else BgMain)
                                     .clickable { viewModel.toggleFilterTag(tag) }
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -627,7 +627,7 @@ private fun AddTemplateDialog(viewModel: FoodTemplateViewModel, uiState: FoodTem
         confirmButton = {
             Button(
                 onClick = { viewModel.saveTemplate() },
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 colors = ButtonDefaults.buttonColors(containerColor = Primary)
             ) {
                 Text(
@@ -639,7 +639,7 @@ private fun AddTemplateDialog(viewModel: FoodTemplateViewModel, uiState: FoodTem
         dismissButton = {
             OutlinedButton(
                 onClick = { viewModel.closeAddDialog() },
-                shape = RoundedCornerShape(8.dp)
+                shape = AppShapes.Control
             ) {
                 Text("取消", color = TextSecondary)
             }
@@ -669,7 +669,7 @@ private fun TemplateTagEditor(viewModel: FoodTemplateViewModel, uiState: FoodTem
                 uiState.templateTags.forEach { tag ->
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(AppShapes.Pill)
                             .background(Primary)
                             .clickable(role = Role.Button) { viewModel.removeTemplateTag(tag) }
                             .semantics { contentDescription = "移除标签 $tag" }
@@ -704,13 +704,13 @@ private fun TemplateTagEditor(viewModel: FoodTemplateViewModel, uiState: FoodTem
                 modifier = Modifier.weight(1f),
                 placeholder = "输入新标签，如 高蛋白",
                 keyboardType = KeyboardType.Text,
-                shape = RoundedCornerShape(8.dp)
+                shape = AppShapes.Control
             )
             OutlinedButton(
                 onClick = { viewModel.addNewTag() },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier.height(38.dp),
-                shape = RoundedCornerShape(8.dp)
+                shape = AppShapes.Control
             ) {
                 Text("添加", color = Primary, fontSize = 13.sp)
             }
@@ -734,7 +734,7 @@ private fun TemplateTagEditor(viewModel: FoodTemplateViewModel, uiState: FoodTem
                 available.forEach { tag ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(AppShapes.Pill)
                             .background(BgMain)
                             .clickable { viewModel.toggleTemplateTag(tag) }
                             .padding(horizontal = 10.dp, vertical = 4.dp)

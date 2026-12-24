@@ -40,7 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -256,7 +256,7 @@ fun RecordScreen(
                     if (uiState.recordList.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(AppShapes.Tag)
                                 .background(Primary.copy(alpha = 0.12f))
                                 .clickable {
                                     comboNameInput = ""
@@ -300,7 +300,7 @@ fun RecordScreen(
                                 },
                                 interactionSource = copyInteraction,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = AppShapes.Control,
                                 modifier = Modifier
                                     .height(36.dp)
                                     .fluidPress(pressedScale = 0.96f, interactionSource = copyInteraction)
@@ -390,7 +390,7 @@ fun RecordScreen(
                             singleLine = true,
                             placeholder = { Text("如 增肌早餐", color = TextPlaceholder) },
                             colors = nutritionFieldColors(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Control,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -428,7 +428,7 @@ fun RecordScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(AppShapes.Control)
                                         .background(BgMain)
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -448,7 +448,7 @@ fun RecordScreen(
                                         color = Error,
                                         fontWeight = FontWeight.Medium,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(AppShapes.Tag)
                                             .clickable { viewModel.deleteCombo(combo.id) }
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
@@ -526,7 +526,7 @@ private fun FormCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -567,7 +567,7 @@ private fun FormCard(
                         Box(
                             modifier = Modifier
                                 .fluidPress(pressedScale = 0.94f, interactionSource = chipInteraction)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(AppShapes.Tag)
                                 .background(Primary.copy(alpha = 0.10f))
                                 .clickable(
                                     interactionSource = chipInteraction,
@@ -614,7 +614,7 @@ private fun FormCard(
                         Box(
                             modifier = Modifier
                                 .fluidPress(pressedScale = 0.94f, interactionSource = comboInteraction)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(AppShapes.Tag)
                                 .background(BgMain)
                                 .clickable(
                                     interactionSource = comboInteraction,
@@ -641,7 +641,7 @@ private fun FormCard(
                         fontSize = 10.5.sp,
                         color = Primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(AppShapes.Tag)
                             .clickable(onClick = onManageCombos)
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
@@ -683,7 +683,7 @@ private fun FormCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 2.dp, bottom = 2.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(AppShapes.Control)
                             .background(BgMain)
                     ) {
                         templateSuggestions.forEach { template ->
@@ -790,7 +790,7 @@ private fun FormCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(AppShapes.Control)
                         .clickable(onClick = onTogglePicker)
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center
@@ -821,7 +821,7 @@ private fun FormCard(
                             .weight(1f)
                             .height(38.dp)
                             .fluidPress(pressedScale = 0.96f, interactionSource = cancelInteraction),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = AppShapes.Control
                     ) {
                         Text(
                             text = "取消编辑",
@@ -841,7 +841,7 @@ private fun FormCard(
                             .weight(1f)
                             .height(38.dp)
                             .fluidPress(pressedScale = 0.96f, interactionSource = updateInteraction),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = AppShapes.Control,
                         colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
                         Text(
@@ -864,7 +864,7 @@ private fun FormCard(
                         .padding(top = 8.dp)
                         .height(38.dp)
                         .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppShapes.Control,
                     colors = ButtonDefaults.buttonColors(containerColor = Primary)
                 ) {
                     Text(
@@ -946,14 +946,14 @@ private fun MicroFormRow(
                 onValueChange = onValueChange,
                 placeholder = "数值",
                 keyboardType = KeyboardType.Decimal,
-                shape = RoundedCornerShape(8.dp),
+                shape = AppShapes.Control,
                 modifier = Modifier.weight(1f)
             )
 
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Tag)
                     .clickable(role = Role.Button, onClick = onDelete)
                     .semantics { contentDescription = "删除${micro.name}" },
                 contentAlignment = Alignment.Center

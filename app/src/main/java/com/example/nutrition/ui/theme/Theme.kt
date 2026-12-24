@@ -1,23 +1,33 @@
 package com.example.nutrition.ui.theme
 
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.core.graphics.toColorInt
+import androidx.core.view.drawToBitmap
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.rememberReducedMotion
@@ -62,13 +72,36 @@ private val DarkColors = darkColorScheme(
 @Composable
 fun NutritionTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val view = LocalView.current
     val appearance = remember(context.applicationContext) { AppearancePreferences(context) }
     val reducedMotion = rememberReducedMotion()
-    val dark = when (appearance.mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
+    val systemDark = isSystemInDarkTheme()
+    val dark = resolveDarkTheme(appearance.mode, systemDark)
+    val currentDark by rememberUpdatedState(dark)
+    val currentSystemDark by rememberUpdatedState(systemDark)
+    val currentReducedMotion by rememberUpdatedState(reducedMotion)
+    var revealState by remember { mutableStateOf<ThemeRevealState?>(null) }
+
+    val themeController = remember(appearance, view) {
+        ThemeTransitionController { targetMode, origin ->
+            if (targetMode == appearance.mode) return@ThemeTransitionController
+            val targetDark = resolveDarkTheme(targetMode, currentSystemDark)
+            if (targetDark != currentDark && !currentReducedMotion && view.width > 0 && view.height > 0) {
+                val bmp = runCatching { view.drawToBitmap(Bitmap.Config.ARGB_8888) }.getOrNull()
+                if (bmp != null) {
+                    val pivot = origin ?: Offset(view.width / 2f, view.height / 2f)
+                    revealState = ThemeRevealState(
+                        snapshot = bmp.asImageBitmap(),
+                        rawBitmap = bmp,
+                        origin = pivot,
+                        expandingToDark = targetDark
+                    )
+                }
+            }
+            appearance.select(targetMode)
+        }
     }
+
     val colors = if (dark) DarkColors else LightColors
     DisposableEffect(context, dark) {
         (context as? ComponentActivity)?.enableEdgeToEdge(
@@ -82,14 +115,23 @@ fun NutritionTheme(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(
         LocalAppearance provides appearance,
-        LocalReducedMotion provides reducedMotion
+        LocalReducedMotion provides reducedMotion,
+        LocalThemeTransition provides themeController
     ) {
         MaterialTheme(
             colorScheme = colors,
             typography = AppTypography,
-            shapes = Shapes(medium = RoundedCornerShape(10.dp), large = RoundedCornerShape(14.dp))
+            shapes = AppMaterialShapes
         ) {
-            CompositionLocalProvider(LocalContentColor provides colors.onBackground, content = content)
+            CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    content()
+                    ThemeRevealOverlay(
+                        state = revealState,
+                        onFinished = { revealState = null }
+                    )
+                }
+            }
         }
     }
 }

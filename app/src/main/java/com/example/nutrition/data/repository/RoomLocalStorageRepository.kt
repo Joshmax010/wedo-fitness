@@ -22,12 +22,14 @@ import com.example.nutrition.domain.model.Resource
 import com.example.nutrition.domain.model.StorageStatus
 import com.example.nutrition.domain.repository.LocalStorageRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -63,6 +65,7 @@ class RoomLocalStorageRepository(
     override fun getTargets(): Flow<NutritionTargets?> {
         return targetDao.getFlow()
             .map { it?.toDomain() }
+            .flowOn(Dispatchers.Default)
     }
 
     override suspend fun setTargets(targets: NutritionTargets): Resource<Unit> {
@@ -90,6 +93,7 @@ class RoomLocalStorageRepository(
                     entity.dateStr to entity.toDomain()
                 }
             }
+            .flowOn(Dispatchers.Default)
     }
 
     override fun getRecordsByDateRange(startDate: String, endDate: String): Flow<Map<String, DayRecords>> {
@@ -99,11 +103,13 @@ class RoomLocalStorageRepository(
                     entity.dateStr to entity.toDomain()
                 }
             }
+            .flowOn(Dispatchers.Default)
     }
 
     override fun getDayRecords(dateStr: String): Flow<DayRecords> {
         return recordDao.getByDateFlow(dateStr)
             .map { it?.toDomain() ?: DayRecords(dateStr = dateStr) }
+            .flowOn(Dispatchers.Default)
     }
 
     override suspend fun setDayRecords(dateStr: String, dayData: DayRecords): Resource<Unit> {
@@ -133,7 +139,7 @@ class RoomLocalStorageRepository(
                 recordDao.insert(updatedDay.toEntity(dateStr))
                 check(verifyDayRecordWrite(dateStr))
                 Resource.Success(Unit)
-            }.also { if (it is Resource.Success) onDataChanged() }
+            }.also { onDataChanged() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -163,7 +169,7 @@ class RoomLocalStorageRepository(
                 recordDao.insert(updatedDay.toEntity(dateStr))
                 check(verifyDayRecordWrite(dateStr))
                 Resource.Success(Unit)
-            }.also { if (it is Resource.Success) onDataChanged() }
+            }.also { onDataChanged() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -189,7 +195,7 @@ class RoomLocalStorageRepository(
                     check(verifyDayRecordWrite(dateStr))
                 }
                 Resource.Success(Unit)
-            }.also { if (it is Resource.Success) onDataChanged() }
+            }.also { onDataChanged() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -218,6 +224,7 @@ class RoomLocalStorageRepository(
     override fun getMeta(): Flow<AppMeta?> {
         return metaDao.getFlow()
             .map { it?.toDomain() }
+            .flowOn(Dispatchers.Default)
     }
 
     override suspend fun setMeta(meta: AppMeta): Resource<Unit> {
@@ -315,7 +322,7 @@ class RoomLocalStorageRepository(
                 foodTemplateDao.getAllFlow()
                     .map { list -> list.map { it.toDomain() } }
             )
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     private suspend fun ensurePresetTemplates() = presetMutex.withLock {
@@ -363,6 +370,7 @@ class RoomLocalStorageRepository(
     override fun getAllBodyRecords(): Flow<List<BodyRecord>> {
         return bodyRecordDao.getAllFlow()
             .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
     }
 
     override fun getBodyRecord(dateStr: String): Flow<BodyRecord?> {

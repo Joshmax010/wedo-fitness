@@ -40,7 +40,7 @@
         <receiver
             android:name=".widget.DailySummaryWidgetProvider"
             android:exported="true"
-            android:label="WeDo 今日热量">
+            android:label="WeDo健康 今日热量">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

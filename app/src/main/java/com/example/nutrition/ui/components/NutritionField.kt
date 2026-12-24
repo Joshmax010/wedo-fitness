@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -49,7 +49,7 @@ fun CompactTextField(
     keyboardType: KeyboardType = KeyboardType.Decimal,
     singleLine: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(10.dp)
+    shape: Shape = AppShapes.Control
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()

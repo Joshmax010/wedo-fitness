@@ -24,8 +24,8 @@ android {
         applicationId = "com.example.nutrition"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.2.8"
+        versionCode = 17
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

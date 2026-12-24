@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FoodBank
 import androidx.compose.material3.Card
@@ -335,7 +335,7 @@ private fun EmptyState(onRecord: () -> Unit) {
         Box(
             modifier = Modifier
                 .fluidPress(pressedScale = 0.95f, interactionSource = ctaInteraction)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(AppShapes.Pill)
                 .background(Primary)
                 .clickable(interactionSource = ctaInteraction, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -371,7 +371,7 @@ private fun RingCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .fluidPress(pressedScale = 0.94f, interactionSource = shareInteraction)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(AppShapes.Tag)
                     .background(Primary.copy(alpha = 0.12f))
                     .clickable(interactionSource = shareInteraction, indication = null) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -438,7 +438,7 @@ private fun DashboardCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
@@ -464,7 +464,7 @@ private fun AutoCalculatedInfo(tdee: Double, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(AppShapes.Control)
             .background(Primary.copy(alpha = 0.08f))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {

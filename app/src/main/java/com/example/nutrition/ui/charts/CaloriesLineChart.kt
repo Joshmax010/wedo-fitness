@@ -44,6 +44,9 @@ fun CaloriesLineChart(
     val textPaint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     }
+    val fillPath = remember { Path() }
+    val linePath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f) }
     val density = LocalDensity.current
     val leftPadPx = with(density) { 40.dp.toPx() }
     val rightPadPx = with(density) { 16.dp.toPx() }
@@ -125,9 +128,7 @@ fun CaloriesLineChart(
                     start = Offset(leftPad, targetY),
                     end = Offset(size.width - rightPad, targetY),
                     strokeWidth = 1.5f,
-                    pathEffect = PathEffect.dashPathEffect(
-                        floatArrayOf(8f, 4f), 0f
-                    )
+                    pathEffect = dashEffect
                 )
                 // 目标标签
                 drawContext.canvas.nativeCanvas.drawText(
@@ -153,12 +154,11 @@ fun CaloriesLineChart(
 
             // 渐变填充区域
             if (dataPoints.size >= 2) {
-                val fillPath = Path().apply {
-                    moveTo(dataPoints[0].x, topPad + chartH)
-                    dataPoints.forEach { lineTo(it.x, it.y) }
-                    lineTo(dataPoints.last().x, topPad + chartH)
-                    close()
-                }
+                fillPath.reset()
+                fillPath.moveTo(dataPoints[0].x, topPad + chartH)
+                dataPoints.forEach { fillPath.lineTo(it.x, it.y) }
+                fillPath.lineTo(dataPoints.last().x, topPad + chartH)
+                fillPath.close()
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
@@ -172,11 +172,10 @@ fun CaloriesLineChart(
 
             // 折线
             if (dataPoints.size >= 2) {
-                val linePath = Path().apply {
-                    moveTo(dataPoints[0].x, dataPoints[0].y)
-                    for (i in 1 until dataPoints.size) {
-                        lineTo(dataPoints[i].x, dataPoints[i].y)
-                    }
+                linePath.reset()
+                linePath.moveTo(dataPoints[0].x, dataPoints[0].y)
+                for (i in 1 until dataPoints.size) {
+                    linePath.lineTo(dataPoints[i].x, dataPoints[i].y)
                 }
                 drawPath(
                     path = linePath,

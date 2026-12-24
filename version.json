@@ -1,8 +1,8 @@
 {
-  "versionCode": 16,
-  "versionName": "0.2.8",
-  "changelog": "WeDo 0.2.8 应用内更新下载器、桌面小组件、文件备份与套餐升级：\n- 应用内更新下载器：支持应用内直接下载 APK（实时进度条、已下大小与速率、取消/重试与 SHA-256 校验），新增顶部轻横幅与系统更新通知\n- 趋势 Tab 升级：底部导航与页面更名为「趋势」，统一承载「周报 / 月历」双视图\n- 桌面 4×2 小组件：展示今日剩余热量、进度条、三大营养素与「+ 记一餐」直达，支持深浅色跟随与写入即时刷新\n- 文件备份与 CSV 导出：支持 SAF 系统文件选择器导出/导入 JSON 备份，并支持导出 UTF-8 BOM CSV 表格\n- 本地温和提醒：新增「防断签提醒」（每晚 21:00，仅当日未录时）与「周报生成提醒」（每周日晚 21:00），默认关闭\n- 一键组合餐 / 套餐：可将当前餐次存为套餐，点击一键整餐录入",
-  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.2.8/wedo-fitness-v0.2.8.apk",
-  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.2.8",
-  "sha256": "5d4e85b62d63c33d78282f40b90a9dd657de35fd74263dad12a69e6e3acb6bbd"
+  "versionCode": 17,
+  "versionName": "0.3.0",
+  "changelog": "WeDo健康 0.3.0 视觉重塑、波纹换肤与性能升级：\n- 正式更名「WeDo健康」：桌面应用名、小组件、品牌弹窗与更新通知同步焕新（保留顶栏精简 WeDo 徽章）\n- 全局同心圆角体系：收敛 11 种零散圆角为统一 Token，切换器/开关/独立 CTA 全胶囊，卡片 16dp、表单输入框与月历格 10dp，弹窗统一 24dp\n- 悬浮胶囊底部导航栏（Floating Pill Dock）：彻底修复轻微半透重影，配底部渐隐遮罩与弹簧滑动选中胶囊\n- 内联外观与仿 Telegram 波纹换肤：设置页直接切换「跟随系统 / 浅色 / 深色」，点击触发以按钮为圆心的柔边圆形扩散/收拢动画，优化深色滑块浮起对比度\n- 定制无边框 FluidSwitch：原生清晰 46×26dp 仿 iOS 流体开关，带按压向内弹性拉伸与触觉反馈\n- 性能与启动优化：定时提醒恢复移至后台线程，Room Flow 反序列化异步化（flowOn Default），图表/波纹遮罩零逐帧分配，月历网格缓存并裁剪 Release 调试日志",
+  "downloadUrl": "https://github.com/Joshmax010/wedo-fitness/releases/download/v0.3.0/wedo-fitness-v0.3.0.apk",
+  "releaseUrl": "https://github.com/Joshmax010/wedo-fitness/releases/tag/v0.3.0",
+  "sha256": "9588bb8dfbe6c00e86ec9f676565441981f387611419eef70b9a626e136652c2"
 }

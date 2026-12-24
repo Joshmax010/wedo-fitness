@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
@@ -154,7 +154,7 @@ fun ShareImagePreviewSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = BgMain,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = AppShapes.Sheet
     ) {
         Column(
             modifier = Modifier
@@ -203,9 +203,9 @@ fun ShareImagePreviewSheet(
                 modifier = Modifier
                     .heightIn(min = 240.dp, max = 420.dp)
                     .aspectRatio(9f / 16f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(AppShapes.Card)
                     .background(BgCard)
-                    .border(0.8.dp, Divider, RoundedCornerShape(16.dp)),
+                    .border(0.8.dp, Divider, AppShapes.Card),
                 contentAlignment = Alignment.Center
             ) {
                 if (currentBitmap != null && !currentBitmap.isRecycled) {
@@ -252,7 +252,7 @@ fun ShareImagePreviewSheet(
                     },
                     interactionSource = saveInteraction,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppShapes.Control,
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
@@ -296,7 +296,7 @@ fun ShareImagePreviewSheet(
                     },
                     interactionSource = shareInteraction,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppShapes.Control,
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
                     modifier = Modifier
                         .weight(1.35f)

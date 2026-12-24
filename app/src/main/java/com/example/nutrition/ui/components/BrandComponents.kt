@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -227,7 +227,7 @@ fun UpdateActionPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(AppShapes.Pill)
                     )
                 } else {
                     LinearProgressIndicator(
@@ -237,7 +237,7 @@ fun UpdateActionPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(AppShapes.Pill)
                     )
                 }
 
@@ -274,7 +274,7 @@ fun UpdateActionPanel(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         updateManager.cancelDownload()
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = AppShapes.Control,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -317,7 +317,7 @@ fun UpdateActionPanel(
                     if (latest != null) {
                         OutlinedButton(
                             onClick = { updateManager.resetDownloadAndRetry(latest) },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = AppShapes.Control,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -332,7 +332,7 @@ fun UpdateActionPanel(
                             handleInstall()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = AppShapes.Control,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.4f)
@@ -363,7 +363,7 @@ fun UpdateActionPanel(
                 ) {
                     OutlinedButton(
                         onClick = { openBrowserFallback(latest) },
-                        shape = RoundedCornerShape(8.dp),
+                        shape = AppShapes.Control,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -377,7 +377,7 @@ fun UpdateActionPanel(
                             updateManager.startDownload(latest)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = AppShapes.Control,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1.25f)
@@ -429,7 +429,7 @@ fun UpdateActionPanel(
                         .height(38.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = AppShapes.Control
                 ) {
                     Text("应用内下载更新", color = TextInverse, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -445,7 +445,7 @@ fun UpdateActionPanel(
                         fontSize = 11.5.sp,
                         color = TextPlaceholder,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(AppShapes.Tag)
                             .clickable { openBrowserFallback(latest) }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -509,7 +509,7 @@ fun UpdateActionPanel(
                                     }
                                 }
                             },
-                            shape = RoundedCornerShape(8.dp)
+                            shape = AppShapes.Control
                         ) {
                             Text("检查更新", fontSize = 12.sp, color = Primary)
                         }
@@ -551,7 +551,7 @@ fun BrandBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = BgMain,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = AppShapes.Sheet
     ) {
         Column(
             modifier = Modifier
@@ -568,13 +568,13 @@ fun BrandBottomSheet(
                 contentDescription = "WeDo Brand Logo",
                 modifier = Modifier
                     .size(88.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(AppShapes.AppIcon)
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "WeDo",
+                text = "WeDo健康",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
@@ -602,7 +602,7 @@ fun BrandBottomSheet(
             // 更新与下载卡片
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = BgCard),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
             ) {
@@ -629,7 +629,7 @@ fun BrandBottomSheet(
                             Toast.makeText(context, "未找到可用浏览器", Toast.LENGTH_SHORT).show()
                         }
                     },
-                shape = RoundedCornerShape(16.dp),
+                shape = AppShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = BgCard),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
             ) {

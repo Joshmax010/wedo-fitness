@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Card
@@ -76,7 +76,7 @@ fun RecordItem(
     onEdit: (String) -> Unit = {},
     onDelete: (String) -> Unit = {}
 ) {
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = AppShapes.Card
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
     val dismissState = rememberSwipeToDismissBoxState(
@@ -200,7 +200,7 @@ private fun RecordItemContent(record: MealRecord, isEditing: Boolean) {
                 if (isEditing) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(AppShapes.Tag)
                             .background(Primary.copy(alpha = 0.14f))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
@@ -277,7 +277,7 @@ private fun NutrientTag(text: String, isMicro: Boolean) {
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(AppShapes.Tag)
             .background(bgColor)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
