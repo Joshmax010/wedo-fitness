@@ -41,7 +41,7 @@ private val LightColors = lightColorScheme(
     tertiary = Color(0xFFE6A817),         // 警告琥珀提亮（原 #946D2F 太暗）
     error = Color(0xFFD14D41),            // 更标准的红（原 #B36155 偏土）
     onError = Color.White,
-    background = Color(0xFFF5F6F8),       // ← 关键：背景改为浅灰
+    background = Color(0xFFF2F3F7),       // ← 关键：背景改为浅灰
     onBackground = Color(0xFF1A1C1E),
     surface = Color.White,                // ← 关键：卡片改为纯白（浮起）
     onSurface = Color(0xFF1A1C1E),
@@ -107,7 +107,7 @@ fun NutritionTheme(content: @Composable () -> Unit) {
         (context as? ComponentActivity)?.enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark },
             navigationBarStyle = SystemBarStyle.auto(
-                "#F5F6F8".toColorInt(),
+                "#F2F3F7".toColorInt(),
                 "#111113".toColorInt()
             ) { dark }
         )

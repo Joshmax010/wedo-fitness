@@ -18,6 +18,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.nutrition.ui.components.CompactTextField
 import com.example.nutrition.ui.components.NutritionField
+import com.example.nutrition.ui.components.softCardBorder
 import androidx.compose.foundation.layout.PaddingValues
 import com.example.nutrition.ui.motion.FluidSegmentedTabs
 import com.example.nutrition.ui.motion.LocalReducedMotion
@@ -528,8 +529,8 @@ private fun FormCard(
             .padding(horizontal = 12.dp, vertical = 2.dp),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier

@@ -3,8 +3,12 @@ package com.example.nutrition.ui.screens
 import com.example.nutrition.ui.components.CompactTextField
 import com.example.nutrition.ui.components.NutritionField
 import com.example.nutrition.ui.components.ObserveUiEvents
+import com.example.nutrition.ui.components.softCardBorder
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,8 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +48,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -243,7 +249,6 @@ private fun QuickTagFilterBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BgCard)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -259,7 +264,7 @@ private fun QuickTagFilterBar(
             quickTags.forEach { tag ->
                 val isSelected = tag in selectedTags
                 val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) Primary else BgMain,
+                    targetValue = if (isSelected) Primary else BgCard,
                     animationSpec = MotionTokens.colorSpec(160),
                     label = "quickTagBg"
                 )
@@ -274,6 +279,10 @@ private fun QuickTagFilterBar(
                         .fluidPress(pressedScale = 0.93f, interactionSource = tagInteraction)
                         .clip(AppShapes.Pill)
                         .background(pillBg)
+                        .then(
+                            if (!isSelected) Modifier.border(0.5.dp, com.example.nutrition.ui.theme.Divider.copy(alpha = 0.5f), AppShapes.Pill)
+                            else Modifier
+                        )
                         .clickable(interactionSource = tagInteraction, indication = null) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onTagToggle(tag)
@@ -290,11 +299,14 @@ private fun QuickTagFilterBar(
             }
         }
 
+        val allInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
+                .fluidPress(pressedScale = 0.93f, interactionSource = allInteraction)
                 .clip(AppShapes.Pill)
-                .background(BgMain)
-                .clickable { onOpenAll() }
+                .background(BgCard)
+                .border(softCardBorder(), AppShapes.Pill)
+                .clickable(interactionSource = allInteraction, indication = null) { onOpenAll() }
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
@@ -330,7 +342,6 @@ private fun SelectedTagRow(
         Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BgCard)
             .padding(horizontal = 12.dp)
             .padding(bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -382,10 +393,10 @@ private fun SearchBar(
     onAddClick: () -> Unit
 ) {
     val addInteraction = remember { MutableInteractionSource() }
+    val isDark = BgMain.luminance() < 0.5f
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BgCard)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -405,26 +416,37 @@ private fun SearchBar(
                 )
             }
         )
-        Box(
+        Row(
             modifier = Modifier
-                .size(38.dp)
-                .fluidPress(pressedScale = 0.92f, interactionSource = addInteraction)
-                .clip(AppShapes.Control)
-                .background(Primary.copy(alpha = 0.14f))
+                .height(38.dp)
+                .fluidPress(pressedScale = 0.93f, interactionSource = addInteraction)
+                .clip(AppShapes.Pill)
+                .background(Primary.copy(alpha = if (isDark) 0.18f else 0.12f))
+                .border(0.5.dp, Primary.copy(alpha = if (isDark) 0.30f else 0.22f), AppShapes.Pill)
                 .clickable(
                     interactionSource = addInteraction,
                     indication = null,
                     role = Role.Button,
                     onClick = onAddClick
                 )
-                .semantics { contentDescription = "新增食物模板" },
-            contentAlignment = Alignment.Center
+                .semantics { contentDescription = "新增食物模板" }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.Add,
+                imageVector = Icons.Rounded.Add,
                 contentDescription = null,
                 tint = Primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = "新建",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Primary,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -441,7 +463,8 @@ private fun TemplateItem(
         modifier = Modifier.fillMaxWidth(),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier

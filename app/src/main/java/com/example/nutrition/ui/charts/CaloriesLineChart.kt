@@ -13,8 +13,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
@@ -59,8 +62,9 @@ fun CaloriesLineChart(
     Column(modifier = modifier.fillMaxWidth()) {
         ChartHeaderRow(
             title = "每日热量摄入",
-            activeReadout = activePoint?.let { "${it.label} · ${it.calories} kcal" },
-            accentColor = lineColor
+            activeReadout = activePoint?.let { "${it.label} · ${it.calories} kcal" }
+                ?: if (targetCalories > 0) "虚线目标 ${targetCalories.toInt()} kcal" else null,
+            accentColor = if (activePoint != null) lineColor else targetColor
         )
 
         Canvas(
@@ -100,12 +104,12 @@ fun CaloriesLineChart(
             for (i in 0..ySteps) {
                 val yVal = (maxCal * 1.15 / ySteps * i).toInt()
                 val y = topPad + chartH - yVal * yScale.toFloat()
-                // 网格线
+                // 网格线（内网柔和降低干扰，基线略实）
                 drawLine(
-                    color = gridColor,
+                    color = if (i == 0) gridColor.copy(alpha = 0.75f) else gridColor.copy(alpha = 0.45f),
                     start = Offset(leftPad, y),
                     end = Offset(size.width - rightPad, y),
-                    strokeWidth = 1f
+                    strokeWidth = if (i == 0) 1f else 0.8f
                 )
                 // Y 轴标签
                 drawContext.canvas.nativeCanvas.drawText(
@@ -120,7 +124,7 @@ fun CaloriesLineChart(
                 )
             }
 
-            // 目标虚线
+            // 目标虚线（文案已移至图表右上角，避免与末日数据点数值重叠）
             if (targetCalories > 0) {
                 val targetY = topPad + chartH - (targetCalories * yScale).toFloat()
                 drawLine(
@@ -129,17 +133,6 @@ fun CaloriesLineChart(
                     end = Offset(size.width - rightPad, targetY),
                     strokeWidth = 1.5f,
                     pathEffect = dashEffect
-                )
-                // 目标标签
-                drawContext.canvas.nativeCanvas.drawText(
-                    "目标 ${targetCalories.toInt()}",
-                    size.width - rightPad - 2.dp.toPx(),
-                    targetY - 4.dp.toPx(),
-                    textPaint.apply {
-                        color = targetColor.toArgb()
-                        textSize = 9.sp.toPx()
-                        textAlign = android.graphics.Paint.Align.RIGHT
-                    }
                 )
             }
 
@@ -152,36 +145,30 @@ fun CaloriesLineChart(
                 Offset(x, y)
             }
 
-            // 渐变填充区域
+            // 单调平滑三次贝塞尔曲线 + 柔光垂直渐变面积
             if (dataPoints.size >= 2) {
-                fillPath.reset()
-                fillPath.moveTo(dataPoints[0].x, topPad + chartH)
-                dataPoints.forEach { fillPath.lineTo(it.x, it.y) }
-                fillPath.lineTo(dataPoints.last().x, topPad + chartH)
-                fillPath.close()
+                val segments = computeMonotoneCubicSegments(dataPoints)
+                fillPath.buildSmoothAreaPath(dataPoints, segments, baselineY)
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            lineColor.copy(alpha = 0.25f),
-                            lineColor.copy(alpha = 0.02f)
-                        )
+                            lineColor.copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        startY = topPad,
+                        endY = baselineY
                     )
                 )
-            }
 
-            // 折线
-            if (dataPoints.size >= 2) {
-                linePath.reset()
-                linePath.moveTo(dataPoints[0].x, dataPoints[0].y)
-                for (i in 1 until dataPoints.size) {
-                    linePath.lineTo(dataPoints[i].x, dataPoints[i].y)
-                }
+                linePath.buildSmoothLinePath(dataPoints, segments)
                 drawPath(
                     path = linePath,
                     color = lineColor,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = 2.dp.toPx()
+                        width = 2.2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
                     )
                 )
             }

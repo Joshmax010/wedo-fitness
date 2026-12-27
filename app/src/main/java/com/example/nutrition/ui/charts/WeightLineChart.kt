@@ -13,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
@@ -99,10 +102,10 @@ fun WeightLineChart(
                 val yVal = lower + range * i / ySteps
                 val y = topPad + chartH - (chartH * i / ySteps).toFloat()
                 drawLine(
-                    color = gridColor,
+                    color = if (i == 0) gridColor.copy(alpha = 0.75f) else gridColor.copy(alpha = 0.45f),
                     start = Offset(leftPad, y),
                     end = Offset(size.width - rightPad, y),
-                    strokeWidth = 1f
+                    strokeWidth = if (i == 0) 1f else 0.8f
                 )
                 drawContext.canvas.nativeCanvas.drawText(
                     String.format(Locale.US, "%.1f", yVal),
@@ -126,30 +129,30 @@ fun WeightLineChart(
             }
 
             if (dataPoints.size >= 2) {
-                fillPath.reset()
-                fillPath.moveTo(dataPoints[0].first.x, topPad + chartH)
-                dataPoints.forEach { fillPath.lineTo(it.first.x, it.first.y) }
-                fillPath.lineTo(dataPoints.last().first.x, topPad + chartH)
-                fillPath.close()
+                val rawOffsets = dataPoints.map { it.first }
+                val segments = computeMonotoneCubicSegments(rawOffsets)
+                fillPath.buildSmoothAreaPath(rawOffsets, segments, baselineY)
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            lineColor.copy(alpha = 0.25f),
-                            lineColor.copy(alpha = 0.02f)
-                        )
+                            lineColor.copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        startY = topPad,
+                        endY = baselineY
                     )
                 )
 
-                linePath.reset()
-                linePath.moveTo(dataPoints[0].first.x, dataPoints[0].first.y)
-                for (i in 1 until dataPoints.size) {
-                    linePath.lineTo(dataPoints[i].first.x, dataPoints[i].first.y)
-                }
+                linePath.buildSmoothLinePath(rawOffsets, segments)
                 drawPath(
                     path = linePath,
                     color = lineColor,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = 2.2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
                 )
             }
 

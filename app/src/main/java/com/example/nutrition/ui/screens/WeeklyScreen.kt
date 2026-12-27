@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +36,8 @@ import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import com.example.nutrition.ui.components.DataLoadError
+import com.example.nutrition.ui.components.StatusDotPill
+import com.example.nutrition.ui.components.softCardBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -369,7 +374,8 @@ private fun ChartCard(content: @Composable () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Box(modifier = Modifier.padding(12.dp)) {
             content()
@@ -394,23 +400,38 @@ private fun SummaryCard(
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            // 标题
-            Text(
-                text = "周报摘要",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+            // 标题 + 右侧状态圆点胶囊
+            val headerStatusText = when {
+                insights.streakDays >= 2 -> "连续记录 ${insights.streakDays} 天"
+                summary.achievementDays > 0 -> "达标 ${summary.achievementDays}/7 天"
+                else -> "记录 ${insights.recordedDaysInWeek} 天"
+            }
+            val headerDotColor = if (insights.streakDays >= 2 || summary.achievementDays > 0) Primary else TextSecondary
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "周报摘要",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                StatusDotPill(text = headerStatusText, dotColor = headerDotColor)
+            }
 
-            // 粘性洞察标签（连续记录 / 周度短评 / 环比上周 / 体重变化）
-            val streakLabel = when {
-                insights.streakDays >= 2 -> "已连续记录 ${insights.streakDays} 天"
-                insights.recordedDaysInWeek > 0 -> "本周记录 ${insights.recordedDaysInWeek} 天"
-                else -> null
+            // 粘性洞察标签（避免与顶部状态胶囊重复）
+            val streakLabel = if (insights.streakDays < 2 && summary.achievementDays > 0 && insights.recordedDaysInWeek > 0) {
+                "本周记录 ${insights.recordedDaysInWeek} 天"
+            } else {
+                null
             }
             val weightLabel = insights.latestWeightKg?.let { w ->
                 val wStr = if (w % 1.0 == 0.0) w.toInt().toString() else String.format(java.util.Locale.US, "%.1f", w)
@@ -491,12 +512,20 @@ private fun SummaryCard(
                     },
                     interactionSource = copyInteraction,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    border = BorderStroke(0.75.dp, com.example.nutrition.ui.theme.Divider),
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
                         .fluidPress(pressedScale = 0.96f, interactionSource = copyInteraction),
                     shape = AppShapes.Control
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = "复制文本",
                         color = TextSecondary,
@@ -522,6 +551,12 @@ private fun SummaryCard(
                         .fluidPress(pressedScale = 0.96f, interactionSource = shareInteraction),
                     shape = AppShapes.Control
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = "生成分享图",
                         fontSize = 13.sp,
@@ -541,9 +576,9 @@ private fun InsightPill(text: String, accent: Boolean) {
     val textColor = if (accent) Primary else TextSecondary
     Box(
         modifier = Modifier
-            .clip(AppShapes.Tag)
+            .clip(AppShapes.Pill)
             .background(bgColor)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
@@ -551,7 +586,8 @@ private fun InsightPill(text: String, accent: Boolean) {
             fontWeight = FontWeight.Medium,
             color = textColor,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            style = TextStyle(fontFeatureSettings = "tnum")
         )
     }
 }
@@ -644,7 +680,8 @@ private fun MicroTableCard(rows: List<WeeklyViewModel.MicroRow>) {
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -798,7 +835,8 @@ private fun MonthCalendarSection(
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -823,7 +861,8 @@ private fun MonthCalendarSection(
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {

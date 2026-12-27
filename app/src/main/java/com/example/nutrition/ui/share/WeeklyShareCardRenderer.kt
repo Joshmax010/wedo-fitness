@@ -453,6 +453,21 @@ object WeeklyShareCardRenderer {
             RectF(okTextX - 9f, barHeaderTop + 4f, okTextX - 3f, barHeaderTop + 10f),
             2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         )
+        if (data.targetCalories > 0.0) {
+            val targetText = "目标 ${formatInt(data.targetCalories.roundToInt())}"
+            val targetTextW = legendPaint.measureText(targetText)
+            val targetTextX = okTextX - 18f - targetTextW
+            canvas.drawText(targetText, targetTextX, legendCy, legendPaint)
+            canvas.drawLine(
+                targetTextX - 12f, barHeaderTop + 7f,
+                targetTextX - 3f, barHeaderTop + 7f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = "#9AA59C".toColorInt()
+                    strokeWidth = 1.2f
+                    pathEffect = DashPathEffect(floatArrayOf(3f, 2f), 0f)
+                }
+            )
+        }
 
         // 柱状图
         drawVerticalBarChart(
@@ -734,7 +749,7 @@ object WeeklyShareCardRenderer {
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#E7EAEF".toColorInt(); strokeWidth = 1f }
         )
 
-        // 目标虚线先画，数字用白描边避免压线混淆
+        // 目标虚线（文案已移至图例行，避免与柱顶数值重叠）
         if (targetCalories > 0.0) {
             val ty = yAt(targetCalories.toFloat())
             val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -744,11 +759,6 @@ object WeeklyShareCardRenderer {
                 pathEffect = DashPathEffect(floatArrayOf(4f, 3f), 0f)
             }
             canvas.drawLine(plotLeft, ty, plotRight, ty, dashPaint)
-            drawHaloText(
-                canvas, "目标 ${formatInt(targetCalories.roundToInt())}",
-                plotRight, ty - 5f,
-                8.2f, "#6F7C72".toColorInt(), TYPE_BOLD, Paint.Align.RIGHT, Color.WHITE
-            )
         }
 
         val slot = plotW / count.coerceAtLeast(1)

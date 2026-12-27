@@ -160,7 +160,7 @@ fun RecordItem(
                 .clickable(interactionSource = cardInteraction, indication = null) { onEdit(record.id) },
             shape = cardShape,
             colors = CardDefaults.cardColors(containerColor = BgCard),
-            border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else null,
+            border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else softCardBorder(),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Box(modifier = Modifier.padding(10.dp)) {

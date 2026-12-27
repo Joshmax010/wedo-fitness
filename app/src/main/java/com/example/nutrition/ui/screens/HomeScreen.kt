@@ -3,6 +3,7 @@ package com.example.nutrition.ui.screens
 import android.app.DatePickerDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,11 +21,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FoodBank
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.example.nutrition.ui.components.DataLoadError
+import com.example.nutrition.ui.components.StatusDotPill
+import com.example.nutrition.ui.components.softCardBorder
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
@@ -36,9 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,12 +66,14 @@ import com.example.nutrition.ui.share.DailyShareMeal
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.CarbsColor
+import com.example.nutrition.ui.theme.Divider
 import com.example.nutrition.ui.theme.FatColor
 import com.example.nutrition.ui.theme.ProteinColor
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextInverse
 import com.example.nutrition.ui.theme.TextPlaceholder
 import com.example.nutrition.ui.theme.TextPrimary
+import com.example.nutrition.ui.theme.Warning
 import com.example.nutrition.viewmodel.HomeViewModel
 import java.time.LocalDate
 
@@ -168,6 +177,7 @@ fun HomeScreen(
                         gapLabel = uiState.ringGapLabel,
                         targetCalories = uiState.targetCalories,
                         currentCalories = uiState.meals.sumOf { it.calories },
+                        streakDays = uiState.streakDays,
                         onShareClick = { showDailyShare = true },
                         modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
                     )
@@ -215,8 +225,8 @@ fun HomeScreen(
                         title = "四餐分布",
                         modifier = Modifier.animateItem(itemFadeInSpec, itemPlacementSpec, itemFadeOutSpec)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            uiState.meals.forEach { meal ->
+                        Column {
+                            uiState.meals.forEachIndexed { index, meal ->
                                 MealCard(
                                     mealKey = meal.key,
                                     calories = meal.calories,
@@ -226,6 +236,13 @@ fun HomeScreen(
                                         onNavigateToRecord(key, uiState.currentDate)
                                     }
                                 )
+                                if (index < uiState.meals.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 44.dp),
+                                        thickness = 0.5.dp,
+                                        color = Divider.copy(alpha = 0.55f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -360,53 +377,77 @@ private fun RingCard(
     gapLabel: String,
     targetCalories: Double,
     currentCalories: Int,
+    streakDays: Int,
     onShareClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val shareInteraction = remember { MutableInteractionSource() }
+    val isDark = BgMain.luminance() < 0.5f
+    val (dotColor, statusText) = when {
+        gapLabel == "超出" -> Warning to "略超目标"
+        gapLabel == "已达目标" || percent in 90f..110f ->
+            Primary to (if (streakDays >= 2) "已达标 · 连续${streakDays}天" else "今日已达标")
+        else ->
+            Primary to (if (streakDays >= 2) "连续记录 ${streakDays} 天" else "今日记录中")
+    }
     DashboardCard(modifier = modifier) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .fluidPress(pressedScale = 0.94f, interactionSource = shareInteraction)
-                    .clip(AppShapes.Tag)
-                    .background(Primary.copy(alpha = 0.12f))
-                    .clickable(interactionSource = shareInteraction, indication = null) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onShareClick()
-                    }
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "分享打卡",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Primary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                RingProgress(
-                    percent = percent,
-                    centerText = centerText,
-                    subText = "kcal · $gapLabel",
-                    size = 156.dp,
-                    strokeWidth = 10.dp
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                StatusDotPill(text = statusText, dotColor = dotColor)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    modifier = Modifier
+                        .fluidPress(pressedScale = 0.94f, interactionSource = shareInteraction)
+                        .clip(AppShapes.Pill)
+                        .background(Primary.copy(alpha = if (isDark) 0.16f else 0.10f))
+                        .border(0.5.dp, Primary.copy(alpha = if (isDark) 0.28f else 0.20f), AppShapes.Pill)
+                        .clickable(interactionSource = shareInteraction, indication = null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onShareClick()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RingLabel(value = "${currentCalories} kcal", numericValue = currentCalories.toDouble(), label = "已摄入 · ${percent.toInt()}%")
-                    RingLabel(value = "${targetCalories.toInt()} kcal", numericValue = targetCalories, label = "每日目标")
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "分享打卡",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Primary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
+            }
+            RingProgress(
+                percent = percent,
+                centerText = centerText,
+                subText = "kcal · $gapLabel",
+                size = 156.dp,
+                strokeWidth = 10.dp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                RingLabel(value = "${currentCalories} kcal", numericValue = currentCalories.toDouble(), label = "已摄入 · ${percent.toInt()}%")
+                RingLabel(value = "${targetCalories.toInt()} kcal", numericValue = targetCalories, label = "每日目标")
             }
         }
     }
@@ -425,7 +466,8 @@ private fun RingLabel(value: String, numericValue: Double, label: String) {
         Text(
             text = label,
             fontSize = 11.sp,
-            color = TextPlaceholder
+            color = TextPlaceholder,
+            style = TextStyle(fontFeatureSettings = "tnum")
         )
     }
 }
@@ -440,7 +482,8 @@ private fun DashboardCard(
         modifier = modifier.fillMaxWidth(),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             if (title != null) {

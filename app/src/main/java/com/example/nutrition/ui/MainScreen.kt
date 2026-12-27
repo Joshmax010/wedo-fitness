@@ -1,11 +1,10 @@
 package com.example.nutrition.ui
 
 import com.example.nutrition.ui.components.FeedbackOverlay
+import com.example.nutrition.ui.components.FluidNavigationDock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,34 +21,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.example.nutrition.ui.components.handleInstallClick
 import com.example.nutrition.updater.DownloadState
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
-import com.example.nutrition.ui.motion.fluidPress
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -65,7 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
@@ -75,7 +63,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.heading
@@ -153,7 +140,6 @@ fun MainScreen(
     }
     val showChrome = chrome.visible || chrome.editing || keyboardOpen || chrome.notice != null
     val reducedMotion = LocalReducedMotion.current
-    val haptic = LocalHapticFeedback.current
     val bottomBarVisibility by animateFloatAsState(
         targetValue = if (showChrome) 1f else 0f,
         animationSpec = MotionTokens.fluid(reducedMotion), label = "bottomBarVisibility"
@@ -306,132 +292,23 @@ fun MainScreen(
                         }
                     }
                 }
-                // 悬浮胶囊底部导航栏（不透明 Surface + 柔化渐隐底幕 + 物理弹簧滑块指示器）
+                // 借鉴 FlClash（prism_ui NavigationDock）的可拖拽物理滑块悬浮胶囊底部导航栏
                 if (rootPage != null && !keyboardOpen) {
-                    // 底部渐隐遮罩：柔和溶解滚动经过底部的卡片，与系统导航栏自然衔接
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(82.dp)
-                            .graphicsLayer { alpha = bottomBarVisibility }
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.55f to BgMain.copy(alpha = 0.90f),
-                                    1f to BgMain
-                                )
-                            )
+                    FluidNavigationDock(
+                        items = NavigationItem.entries,
+                        selectedItem = rootPage,
+                        visibility = bottomBarVisibility,
+                        onSelect = { item ->
+                            navController.navigate(item.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                            chrome.visible = true
+                        },
+                        onReselect = { chrome.visible = true },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
-
-                    val selectedIndex = NavigationItem.entries.indexOf(rootPage).coerceAtLeast(0)
-                    Surface(
-                        shape = AppShapes.Pill,
-                        color = BgCard,
-                        border = BorderStroke(0.6.dp, Divider.copy(alpha = 0.85f)),
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
-                            .graphicsLayer {
-                                val hideOffset = size.height + with(density) { 20.dp.toPx() }
-                                translationY = (1f - bottomBarVisibility) * hideOffset
-                                alpha = bottomBarVisibility
-                            }
-                    ) {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp)
-                                .height(46.dp)
-                        ) {
-                            val slotWidth = maxWidth / NavigationItem.entries.size
-                            val pillOffset by animateDpAsState(
-                                targetValue = slotWidth * selectedIndex,
-                                animationSpec = MotionTokens.snappyDp(reducedMotion),
-                                label = "dockPillOffset"
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = pillOffset)
-                                    .width(slotWidth)
-                                    .fillMaxHeight()
-                                    .clip(AppShapes.Pill)
-                                    .background(Primary.copy(alpha = 0.13f))
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .selectableGroup(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                NavigationItem.entries.forEach { item ->
-                                    val selected = rootPage == item
-                                    val iconScale by animateFloatAsState(
-                                        targetValue = if (selected && !reducedMotion) 1.08f else 1f,
-                                        animationSpec = MotionTokens.tactile(reducedMotion),
-                                        label = "navIconScale"
-                                    )
-                                    val itemColor by animateColorAsState(
-                                        targetValue = if (selected) TabSelected else TabUnselected,
-                                        animationSpec = MotionTokens.colorSpec(160),
-                                        label = "navItemColor"
-                                    )
-                                    val interactionSource = remember { MutableInteractionSource() }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .fluidPress(pressedScale = 0.94f, interactionSource = interactionSource)
-                                            .clip(AppShapes.Pill)
-                                            .selectable(
-                                                selected = selected,
-                                                interactionSource = interactionSource,
-                                                indication = null,
-                                                role = Role.Tab,
-                                                onClick = {
-                                                    if (!selected) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        navController.navigate(item.route) {
-                                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                            launchSingleTop = true
-                                                            restoreState = true
-                                                        }
-                                                    }
-                                                    chrome.visible = true
-                                                }
-                                            ),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = item.displayName,
-                                            tint = itemColor,
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .graphicsLayer {
-                                                    scaleX = iconScale
-                                                    scaleY = iconScale
-                                                }
-                                        )
-                                        Text(
-                                            text = item.displayName,
-                                            fontSize = 10.5.sp,
-                                            lineHeight = 12.sp,
-                                            color = itemColor,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

@@ -19,7 +19,45 @@ import com.example.nutrition.R
 import com.example.nutrition.ui.components.ObserveUiEvents
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MonitorWeight
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RestaurantMenu
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.WarningAmber
+import com.example.nutrition.ui.components.TintedIconBadge
+import com.example.nutrition.ui.components.softCardBorder
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +74,8 @@ import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
 import com.example.nutrition.ui.motion.errorShake
 import com.example.nutrition.ui.motion.fluidPress
+import com.example.nutrition.ui.motion.interpolateVariableSegmentWidth
+import com.example.nutrition.ui.motion.resolveVariableSegmentIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +140,9 @@ import com.example.nutrition.ui.components.NutrientPicker
 import com.example.nutrition.ui.theme.BgCard
 import com.example.nutrition.ui.theme.BgMain
 import com.example.nutrition.ui.theme.BgTag
+import com.example.nutrition.ui.theme.Divider
 import com.example.nutrition.ui.theme.Error
+import com.example.nutrition.ui.theme.Info
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPrimary
 import com.example.nutrition.ui.theme.TextSecondary
@@ -173,9 +215,31 @@ fun SettingsScreen(
             when (section) {
                 SettingsSection.MAIN -> {
                     SettingsMenuCard("个人与目标") {
-                        DataRow("身体档案与营养目标", "档案、代谢估算与每日目标", onClick = onNavigateToTargets)
+                        DataRow(
+                            title = "身体档案与营养目标",
+                            desc = "档案、代谢估算与每日目标",
+                            icon = Icons.Rounded.TrackChanges,
+                            iconTint = Primary,
+                            onClick = onNavigateToTargets
+                        )
                     }
-                    FeaturesCard(onTemplates = onNavigateToTemplates, onBodyStats = onNavigateToBodyStats)
+                    SettingsMenuCard("记录工具") {
+                        DataRow(
+                            title = "食物模板",
+                            desc = "管理常用食物营养参数，录入时自动补全",
+                            icon = Icons.Rounded.RestaurantMenu,
+                            iconTint = Warning,
+                            onClick = onNavigateToTemplates
+                        )
+                        SettingsInsetDivider()
+                        DataRow(
+                            title = "身体记录",
+                            desc = "记录体重、体脂等趋势",
+                            icon = Icons.Rounded.MonitorWeight,
+                            iconTint = Info,
+                            onClick = onNavigateToBodyStats
+                        )
+                    }
                     val appearance = LocalAppearance.current
                     val updateManager = remember(context) { com.example.nutrition.updater.UpdateManager.getInstance(context) }
                     var dailyReminder by remember {
@@ -234,30 +298,48 @@ fun SettingsScreen(
 
                     SettingsMenuCard("偏好与显示") {
                         InlineAppearanceRow()
+                        SettingsInsetDivider()
                         SwitchRow(
                             title = "显示微量营养素",
                             subtitle = "在首页、记录页及趋势周报中展开微量营养素明细",
+                            icon = Icons.Rounded.Science,
+                            iconTint = Primary,
                             checked = appearance.showMicronutrients,
                             onCheckedChange = { appearance.updateShowMicronutrients(it) }
                         )
+                        SettingsInsetDivider()
                         SwitchRow(
                             title = "防断签提醒",
                             subtitle = "每晚 21:00，仅当日未记录任何饮食时温和提醒",
+                            icon = Icons.Rounded.NotificationsActive,
+                            iconTint = Warning,
                             checked = dailyReminder,
                             onCheckedChange = { toggleReminder("daily", it) }
                         )
+                        SettingsInsetDivider()
                         SwitchRow(
                             title = "周报生成提醒",
                             subtitle = "每周日晚 21:00 提醒查看本周趋势与分享图",
+                            icon = Icons.AutoMirrored.Rounded.EventNote,
+                            iconTint = Primary,
                             checked = weeklyReminder,
                             onCheckedChange = { toggleReminder("weekly", it) }
                         )
                     }
                     SettingsMenuCard("应用与数据") {
-                        DataRow("数据管理", "备份、导入与清空饮食记录", onClick = onNavigateToData)
+                        DataRow(
+                            title = "数据管理",
+                            desc = "备份、导入与清空饮食记录",
+                            icon = Icons.Rounded.Storage,
+                            iconTint = Info,
+                            onClick = onNavigateToData
+                        )
+                        SettingsInsetDivider()
                         DataRow(
                             title = "关于",
                             desc = if (updateManager.updateAvailable) "发现新版本可用 · 点击查看" else "版本、品牌、更新与存储占用",
+                            icon = Icons.Rounded.Info,
+                            iconTint = TextSecondary,
                             badgeDot = updateManager.updateAvailable,
                             onClick = onNavigateToAbout
                         )
@@ -317,14 +399,35 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsMenuCard(title: String, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { SectionTitle(title); content() }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextSecondary,
+            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp)
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = AppShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = BgCard),
+            border = softCardBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+                content()
+            }
+        }
     }
+}
+
+@Composable
+private fun SettingsInsetDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 38.dp),
+        thickness = 0.5.dp,
+        color = Divider.copy(alpha = 0.65f)
+    )
 }
 
 @Composable
@@ -333,35 +436,44 @@ private fun InlineAppearanceRow() {
     val themeTransition = LocalThemeTransition.current
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val modes = ThemeMode.entries
+    val selectedIndex = modes.indexOf(appearance.mode).coerceAtLeast(0)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentThemeTransition by rememberUpdatedState(themeTransition)
     val origins = remember { mutableStateMapOf<ThemeMode, Offset>() }
 
-    val segmentWidths = remember {
-        mapOf(
-            ThemeMode.SYSTEM to 72.dp,
-            ThemeMode.LIGHT to 48.dp,
-            ThemeMode.DARK to 48.dp
-        )
-    }
-    val segmentOffsets = remember {
-        mapOf(
-            ThemeMode.SYSTEM to 0.dp,
-            ThemeMode.LIGHT to 72.dp,
-            ThemeMode.DARK to 120.dp
-        )
-    }
+    val widthDps = remember { listOf(72.dp, 48.dp, 48.dp) }
+    val offsetDps = remember { listOf(0.dp, 72.dp, 120.dp) }
+    val widthsPx = with(density) { FloatArray(widthDps.size) { widthDps[it].toPx() } }
+    val startsPx = with(density) { FloatArray(offsetDps.size) { offsetDps[it].toPx() } }
+    val maxLeftPx = startsPx.last()
+    val maxOverdragPx = with(density) { 4.dp.toPx() }
+    val flickThresholdPx = 550f
 
-    val targetOffset = segmentOffsets[appearance.mode] ?: 0.dp
-    val targetWidth = segmentWidths[appearance.mode] ?: 48.dp
-    val thumbOffset by animateDpAsState(
-        targetValue = targetOffset,
-        animationSpec = MotionTokens.snappyDp(reducedMotion),
-        label = "appearanceThumbOffset"
-    )
-    val thumbWidth by animateDpAsState(
-        targetValue = targetWidth,
-        animationSpec = MotionTokens.snappyDp(reducedMotion),
-        label = "appearanceThumbWidth"
-    )
+    val pillLeftPx = remember { Animatable(startsPx[selectedIndex]) }
+    val pillWidthPx = remember { Animatable(widthsPx[selectedIndex]) }
+    var initialized by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var hoverIndex by remember { mutableIntStateOf(selectedIndex) }
+
+    LaunchedEffect(selectedIndex, isDragging, reducedMotion) {
+        if (isDragging) return@LaunchedEffect
+        val targetLeft = startsPx[selectedIndex]
+        val targetWidth = widthsPx[selectedIndex]
+        hoverIndex = selectedIndex
+        if (!initialized) {
+            pillLeftPx.snapTo(targetLeft)
+            pillWidthPx.snapTo(targetWidth)
+            initialized = true
+        } else {
+            val spec = if (reducedMotion) MotionTokens.reducedTween<Float>() else spring(dampingRatio = 0.78f, stiffness = 500f)
+            launch { pillLeftPx.animateTo(targetLeft, animationSpec = spec) }
+            launch { pillWidthPx.animateTo(targetWidth, animationSpec = spec) }
+        }
+    }
 
     val isDark = BgMain.luminance() < 0.5f
     val trackColor = if (isDark) Color(0xFF16171B) else BgTag
@@ -370,16 +482,22 @@ private fun InlineAppearanceRow() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "外观",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextPrimary
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TintedIconBadge(icon = Icons.Rounded.Contrast, tint = Info)
+            Text(
+                text = "外观",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary
+            )
+        }
 
         Box(
             modifier = Modifier
@@ -389,59 +507,182 @@ private fun InlineAppearanceRow() {
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .width(thumbWidth)
                     .height(28.dp)
-                    .shadow(elevation = 1.dp, shape = AppShapes.Pill, clip = false)
-                    .clip(AppShapes.Pill)
-                    .background(thumbColor)
-            )
+                    .pointerInput(modes, reducedMotion) {
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startX = down.position.x
+                            val startY = down.position.y
+                            val downSlot = resolveVariableSegmentIndex(startX, startsPx, widthsPx)
+                            val curLeft = pillLeftPx.value
+                            val curWidth = pillWidthPx.value
+                            val grabbedActive = startX >= curLeft && startX <= curLeft + curWidth
+                            val grabOffset = if (grabbedActive) startX - curLeft else curWidth / 2f
 
-            Row(
-                modifier = Modifier.height(28.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ThemeMode.entries.forEach { mode ->
-                    val isSelected = appearance.mode == mode
-                    val textColor by animateColorAsState(
-                        targetValue = if (isSelected) TextPrimary else TextSecondary,
-                        animationSpec = MotionTokens.colorSpec(160),
-                        label = "appearanceTextColor"
-                    )
-                    val interaction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .width(segmentWidths[mode] ?: 48.dp)
-                            .fillMaxHeight()
-                            .onGloballyPositioned { coords ->
-                                val pos = coords.positionInRoot()
-                                origins[mode] = Offset(
-                                    pos.x + coords.size.width / 2f,
-                                    pos.y + coords.size.height / 2f
-                                )
-                            }
-                            .fluidPress(pressedScale = 0.94f, interactionSource = interaction)
-                            .clip(AppShapes.Pill)
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                                role = Role.Tab
-                            ) {
-                                if (!isSelected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    themeTransition.select(mode, origins[mode])
+                            val velocityTracker = VelocityTracker()
+                            velocityTracker.addPointerInputChange(down)
+
+                            var dragging = false
+                            var verticalScroll = false
+                            var released = false
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                        ?: event.changes.firstOrNull()
+                                        ?: break
+                                    velocityTracker.addPointerInputChange(change)
+
+                                    if (!change.pressed) {
+                                        released = true
+                                        break
+                                    }
+
+                                    val dx = change.position.x - startX
+                                    val dy = change.position.y - startY
+                                    if (!dragging && !verticalScroll) {
+                                        if (abs(dy) > touchSlop && abs(dy) > abs(dx)) {
+                                            verticalScroll = true
+                                            break
+                                        } else if (abs(dx) > touchSlop) {
+                                            dragging = true
+                                            isDragging = true
+                                            hoverIndex = resolveVariableSegmentIndex(change.position.x, startsPx, widthsPx)
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+
+                                    if (dragging) {
+                                        if (change.positionChange() != Offset.Zero) {
+                                            change.consume()
+                                        }
+                                        val rawLeft = change.position.x - grabOffset
+                                        val dampedLeft = when {
+                                            rawLeft < 0f -> -maxOverdragPx * (1f - 1f / (1f + (-rawLeft) / (maxOverdragPx * 2f)))
+                                            rawLeft > maxLeftPx -> maxLeftPx + maxOverdragPx * (1f - 1f / (1f + (rawLeft - maxLeftPx) / (maxOverdragPx * 2f)))
+                                            else -> rawLeft
+                                        }
+                                        val morphedWidth = interpolateVariableSegmentWidth(dampedLeft, startsPx, widthsPx)
+                                        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                            pillLeftPx.snapTo(dampedLeft)
+                                            pillWidthPx.snapTo(morphedWidth)
+                                        }
+                                        val candidate = resolveVariableSegmentIndex(
+                                            dampedLeft + morphedWidth / 2f,
+                                            startsPx,
+                                            widthsPx
+                                        )
+                                        if (candidate != hoverIndex) {
+                                            hoverIndex = candidate
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
                                 }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = mode.label,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = textColor,
-                            maxLines = 1,
-                            softWrap = false
+
+                                if (released && !verticalScroll) {
+                                    if (!dragging) {
+                                        if (downSlot != currentSelectedIndex) {
+                                            val mode = modes[downSlot]
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            currentThemeTransition.select(mode, origins[mode])
+                                        }
+                                    } else {
+                                        val vx = velocityTracker.calculateVelocity().x
+                                        var targetIndex = hoverIndex
+                                        if (targetIndex == currentSelectedIndex && abs(vx) > flickThresholdPx) {
+                                            val step = if (vx > 0f) 1 else -1
+                                            targetIndex = (currentSelectedIndex + step).coerceIn(0, modes.lastIndex)
+                                        }
+                                        val targetMode = modes[targetIndex]
+                                        val targetLeft = startsPx[targetIndex]
+                                        val targetWidth = widthsPx[targetIndex]
+                                        scope.launch {
+                                            if (reducedMotion) {
+                                                pillLeftPx.animateTo(targetLeft, MotionTokens.reducedTween())
+                                            } else {
+                                                pillLeftPx.animateTo(
+                                                    targetValue = targetLeft,
+                                                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 460f),
+                                                    initialVelocity = vx.coerceIn(-2000f, 2000f)
+                                                )
+                                            }
+                                        }
+                                        scope.launch {
+                                            pillWidthPx.animateTo(
+                                                targetValue = targetWidth,
+                                                animationSpec = if (reducedMotion) MotionTokens.reducedTween()
+                                                else spring(dampingRatio = 0.78f, stiffness = 500f)
+                                            )
+                                        }
+                                        if (targetIndex != currentSelectedIndex) {
+                                            currentThemeTransition.select(targetMode, origins[targetMode])
+                                        }
+                                    }
+                                }
+                            } finally {
+                                isDragging = false
+                            }
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = with(density) { pillLeftPx.value.toDp() })
+                        .width(with(density) { pillWidthPx.value.toDp() })
+                        .height(28.dp)
+                        .shadow(elevation = 1.dp, shape = AppShapes.Pill, clip = false)
+                        .clip(AppShapes.Pill)
+                        .background(thumbColor)
+                )
+
+                Row(
+                    modifier = Modifier.height(28.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    modes.forEachIndexed { index, mode ->
+                        val isSelected = selectedIndex == index
+                        val visualSelected = (if (isDragging) hoverIndex else selectedIndex) == index
+                        val textColor by animateColorAsState(
+                            targetValue = if (visualSelected) TextPrimary else TextSecondary,
+                            animationSpec = MotionTokens.colorSpec(140),
+                            label = "appearanceTextColor"
                         )
+                        Box(
+                            modifier = Modifier
+                                .width(widthDps[index])
+                                .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInRoot()
+                                    origins[mode] = Offset(
+                                        pos.x + coords.size.width / 2f,
+                                        pos.y + coords.size.height / 2f
+                                    )
+                                }
+                                .clip(AppShapes.Pill)
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Tab
+                                    selected = isSelected
+                                    onClick(label = mode.label) {
+                                        if (index != currentSelectedIndex) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            currentThemeTransition.select(mode, origins[mode])
+                                        }
+                                        true
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (visualSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -456,113 +697,87 @@ private fun TargetsCard(
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = LocalReducedMotion.current
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(12.dp)
-                .animateContentSize(MotionTokens.fluidIntSize(reducedMotion))
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "每日营养目标",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextSecondary,
+            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp)
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = AppShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = BgCard),
+            border = softCardBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            SectionTitle("每日营养目标")
+            Column(
+                modifier = Modifier
+                    .padding(12.dp)
+                    .animateContentSize(MotionTokens.fluidIntSize(reducedMotion))
+            ) {
+                // 热量
+                NutritionField(label = "热量", unit = "kcal", value = uiState.calories, placeholder = "如 2000", onValueChange = viewModel::onCaloriesInput)
 
-            // 热量
-            NutritionField(label = "热量", unit = "kcal", value = uiState.calories, placeholder = "如 2000", onValueChange = viewModel::onCaloriesInput)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp, color = Divider.copy(alpha = 0.55f))
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
+                // 宏量（同行三列）
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NutritionField(label = "蛋白质", unit = "g", value = uiState.protein, placeholder = "120", onValueChange = viewModel::onProteinInput, modifier = Modifier.weight(1f))
+                    NutritionField(label = "脂肪", unit = "g", value = uiState.fat, placeholder = "65", onValueChange = viewModel::onFatInput, modifier = Modifier.weight(1f))
+                    NutritionField(label = "碳水", unit = "g", value = uiState.carbs, placeholder = "250", onValueChange = viewModel::onCarbsInput, modifier = Modifier.weight(1f))
+                }
 
-            // 宏量（同行三列）
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NutritionField(label = "蛋白质", unit = "g", value = uiState.protein, placeholder = "120", onValueChange = viewModel::onProteinInput, modifier = Modifier.weight(1f))
-                NutritionField(label = "脂肪", unit = "g", value = uiState.fat, placeholder = "65", onValueChange = viewModel::onFatInput, modifier = Modifier.weight(1f))
-                NutritionField(label = "碳水", unit = "g", value = uiState.carbs, placeholder = "250", onValueChange = viewModel::onCarbsInput, modifier = Modifier.weight(1f))
-            }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp, color = Divider.copy(alpha = 0.55f))
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), thickness = 0.5.dp)
-
-            // 微量营养素标题
-            Text(
-                text = "微量营养素目标",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextSecondary,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-
-            // 微量营养素行
-            uiState.micronutrients.forEachIndexed { index, micro ->
-                MicroTargetRow(
-                    micro = micro,
-                    onValueChange = { viewModel.onMicroTargetInput(index, it) },
-                    onDelete = { viewModel.deleteMicronutrient(index) }
+                // 微量营养素标题
+                Text(
+                    text = "微量营养素目标",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
+
+                // 微量营养素行
+                uiState.micronutrients.forEachIndexed { index, micro ->
+                    MicroTargetRow(
+                        micro = micro,
+                        onValueChange = { viewModel.onMicroTargetInput(index, it) },
+                        onDelete = { viewModel.deleteMicronutrient(index) }
+                    )
+                }
+
+                // 添加营养素
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AppShapes.Control)
+                        .clickable { viewModel.openNutrientPicker() }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+ 添加营养素", fontSize = 13.sp, color = Primary, fontWeight = FontWeight.Medium)
+                }
+
+                // 保存按钮
+                val saveInteraction = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { viewModel.saveTargets() },
+                    interactionSource = saveInteraction,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .height(38.dp)
+                        .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
+                    shape = AppShapes.Control,
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                ) {
+                    Text("保存档案与目标", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
-
-            // 添加营养素
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(AppShapes.Control)
-                    .clickable { viewModel.openNutrientPicker() }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("+ 添加营养素", fontSize = 13.sp, color = Primary, fontWeight = FontWeight.Medium)
-            }
-
-            // 保存按钮
-            val saveInteraction = remember { MutableInteractionSource() }
-            Button(
-                onClick = { viewModel.saveTargets() },
-                interactionSource = saveInteraction,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .height(38.dp)
-                    .fluidPress(pressedScale = 0.96f, interactionSource = saveInteraction),
-                shape = AppShapes.Control,
-                colors = ButtonDefaults.buttonColors(containerColor = Primary)
-            ) {
-                Text("保存档案与目标", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-// ==================== 功能卡片 ====================
-
-@Composable
-private fun FeaturesCard(
-    onTemplates: () -> Unit,
-    onBodyStats: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            SectionTitle("记录工具")
-
-            DataRow(
-                title = "食物模板",
-                desc = "管理常用食物营养参数，录入时自动补全",
-                onClick = onTemplates
-            )
-            DataRow(
-                title = "身体记录",
-                desc = "记录体重、体脂等趋势",
-                onClick = onBodyStats
-            )
         }
     }
 }
@@ -590,53 +805,54 @@ private fun DataManagementCard(viewModel: SettingsViewModel) {
         if (uri != null) viewModel.exportCsvToUri(context, uri)
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            SectionTitle("文件备份与表格导出")
-
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsMenuCard("文件备份与表格导出") {
             DataRow(
                 title = "导出 JSON 文件",
                 desc = "保存完整备份到手机本地或网盘目录",
+                icon = Icons.Rounded.UploadFile,
+                iconTint = Primary,
                 onClick = { exportJsonLauncher.launch("wedo-backup-$today.json") }
             )
+            SettingsInsetDivider()
             DataRow(
                 title = "从 JSON 文件导入",
                 desc = "选择备份文件并预览恢复记录",
+                icon = Icons.Rounded.Download,
+                iconTint = Info,
                 onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
             )
+            SettingsInsetDivider()
             DataRow(
                 title = "导出 CSV 表格",
                 desc = "含 UTF-8 BOM，Excel 打开中文不乱码",
+                icon = Icons.Rounded.TableChart,
+                iconTint = Warning,
                 onClick = { exportCsvLauncher.launch("wedo-records-$today.csv") }
             )
-
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = com.example.nutrition.ui.theme.Border,
-                modifier = Modifier.padding(vertical = 6.dp)
-            )
-            SectionTitle("快捷操作")
-
+        }
+        SettingsMenuCard("快捷操作") {
             DataRow(
                 title = "复制到剪贴板",
                 desc = "复制全部 JSON 备份数据",
+                icon = Icons.Rounded.ContentCopy,
+                iconTint = Primary,
                 onClick = { viewModel.exportData(context) }
             )
+            SettingsInsetDivider()
             DataRow(
                 title = "从剪贴板粘贴导入",
                 desc = "粘贴备份文本恢复记录",
+                icon = Icons.Rounded.ContentPaste,
+                iconTint = Info,
                 onClick = { viewModel.showImport() }
             )
+            SettingsInsetDivider()
             DataRow(
                 title = "清空记录",
                 desc = "清空全部饮食记录（保留目标）",
+                icon = Icons.Rounded.DeleteOutline,
+                iconTint = Error,
                 isDanger = true,
                 onClick = { viewModel.requestClear() }
             )
@@ -651,93 +867,103 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
     val context = LocalContext.current
     val updateManager = remember { com.example.nutrition.updater.UpdateManager.getInstance(context) }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 品牌与更新卡片
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            shape = AppShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = BgCard),
+            border = softCardBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // 完整 Brand Logo
-            Image(
-                painter = painterResource(R.drawable.ic_brand_logo_full),
-                contentDescription = "WeDo Full Logo",
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(AppShapes.AppIcon)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "WeDo健康",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = "本地优先 · 极简纯净 · 营养与身体管理",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = "版本 v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                fontSize = 11.sp,
-                color = com.example.nutrition.ui.theme.TextPlaceholder
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = com.example.nutrition.ui.theme.Border)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 版本更新与下载状态区（与顶栏品牌弹窗复用同一组件）
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(AppShapes.Control)
-                    .background(Primary.copy(alpha = 0.08f))
-                    .padding(12.dp)
+                    .padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                com.example.nutrition.ui.components.UpdateActionPanel(updateManager = updateManager)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
+                Image(
+                    painter = painterResource(R.drawable.ic_brand_logo_full),
+                    contentDescription = "WeDo Full Logo",
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(AppShapes.AppIcon)
+                )
 
-            // 自动检测版本更新开关
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "WeDo健康",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = "本地优先 · 极简纯净 · 营养与身体管理",
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(AppShapes.Pill)
+                        .background(Primary.copy(alpha = if (BgMain.luminance() < 0.5f) 0.16f else 0.10f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AppShapes.Control)
+                        .background(Primary.copy(alpha = 0.08f))
+                        .padding(12.dp)
+                ) {
+                    com.example.nutrition.ui.components.UpdateActionPanel(updateManager = updateManager)
+                }
+            }
+        }
+
+        // 更新与信息
+        SettingsMenuCard("更新与信息") {
             SwitchRow(
                 title = "自动检测版本更新 (联网)",
                 subtitle = "启动时静默检查 GitHub 发行版更新，离线时自动跳过",
+                icon = Icons.Rounded.SystemUpdate,
+                iconTint = Primary,
                 checked = updateManager.autoCheckEnabled,
                 onCheckedChange = { updateManager.setAutoCheck(it) }
             )
-
-            HorizontalDivider(thickness = 0.5.dp, color = com.example.nutrition.ui.theme.Border, modifier = Modifier.padding(vertical = 6.dp))
-
-            // 存储占用
-            AboutRow(
-                label = "本地存储占用",
-                value = "${uiState.storageInfo?.currentKB ?: "0"} KB (本地 SQLite 数据库)"
-            )
-
-            // 隐私保证
-            AboutRow(
-                label = "数据存储与隐私",
-                value = "100% 本地保存，无第三方 SDK"
-            )
-
-            // 开源社区
+            SettingsInsetDivider()
+            Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                AboutRow(
+                    label = "本地存储占用",
+                    value = "${uiState.storageInfo?.currentKB ?: "0"} KB (SQLite)"
+                )
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = Divider.copy(alpha = 0.55f))
+            Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                AboutRow(
+                    label = "数据存储与隐私",
+                    value = "100% 本地保存，无第三方 SDK"
+                )
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = Divider.copy(alpha = 0.55f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -749,20 +975,18 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
                             Toast.makeText(context, "未找到可用浏览器", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 9.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("开源主页 (PolyForm Noncommercial)", fontSize = 14.sp, color = TextSecondary)
-                Text("GitHub ›", fontSize = 14.sp, color = Primary, fontWeight = FontWeight.SemiBold)
+                Text("开源主页 (PolyForm Noncommercial)", fontSize = 13.sp, color = TextSecondary)
+                Text("GitHub ›", fontSize = 13.sp, color = Primary, fontWeight = FontWeight.SemiBold)
             }
+        }
 
-            // 免责声明
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-            ) {
+        // 声明与提示
+        SettingsMenuCard("声明与提示") {
+            Column(modifier = Modifier.padding(vertical = 10.dp)) {
                 Text(
                     text = "免责声明",
                     fontSize = 13.sp,
@@ -775,22 +999,28 @@ private fun AboutCard(viewModel: SettingsViewModel, uiState: SettingsViewModel.U
                     color = TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-            }
-
-            // 备份提示
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .clip(AppShapes.Control)
-                    .background(com.example.nutrition.ui.theme.Warning.copy(alpha = 0.08f))
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = "建议定期使用「数据管理」功能导出备份数据，卸载应用或清除应用数据可能导致本地记录丢失。",
-                    fontSize = 12.sp,
-                    color = com.example.nutrition.ui.theme.Warning
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(AppShapes.Control)
+                        .background(Warning.copy(alpha = 0.08f))
+                        .padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = Warning,
+                        modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                    )
+                    Text(
+                        text = "建议定期使用「数据管理」功能导出备份数据，卸载应用或清除应用数据可能导致本地记录丢失。",
+                        fontSize = 12.sp,
+                        color = Warning
+                    )
+                }
             }
         }
     }
@@ -847,9 +1077,15 @@ private fun ImportModal(viewModel: SettingsViewModel, uiState: SettingsViewModel
                     if (uiState.importError.isNotEmpty()) {
                         Row(
                             modifier = Modifier.padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("⚠", fontSize = 14.sp, color = Error)
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = Error,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
                                 uiState.importError,
                                 fontSize = 13.sp,
@@ -1024,7 +1260,9 @@ private fun SwitchRow(
     title: String,
     subtitle: String? = null,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector? = null,
+    iconTint: Color = Primary
 ) {
     val haptic = LocalHapticFeedback.current
     val rowInteraction = remember { MutableInteractionSource() }
@@ -1042,19 +1280,28 @@ private fun SwitchRow(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(next)
             }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary
-            )
-            subtitle?.let {
-                Text(text = it, fontSize = 11.sp, color = TextPlaceholder, modifier = Modifier.padding(top = 1.dp))
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (icon != null) {
+                TintedIconBadge(icon = icon, tint = iconTint)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary
+                )
+                subtitle?.let {
+                    Text(text = it, fontSize = 11.sp, color = TextPlaceholder, modifier = Modifier.padding(top = 1.dp))
+                }
             }
         }
         FluidSwitch(
@@ -1071,6 +1318,8 @@ private fun DataRow(
     desc: String,
     isDanger: Boolean = false,
     badgeDot: Boolean = false,
+    icon: ImageVector? = null,
+    iconTint: Color = Primary,
     onClick: () -> Unit
 ) {
     val rowInteraction = remember { MutableInteractionSource() }
@@ -1080,31 +1329,40 @@ private fun DataRow(
             .fluidPress(pressedScale = 0.985f, interactionSource = rowInteraction)
             .clip(AppShapes.Control)
             .clickable(interactionSource = rowInteraction, indication = null, onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isDanger) Error else TextPrimary
-                )
-                if (badgeDot) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF4CAF50))
-                    )
-                }
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (icon != null) {
+                TintedIconBadge(icon = icon, tint = if (isDanger) Error else iconTint)
             }
-            Text(text = desc, fontSize = 11.sp, color = TextPlaceholder)
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isDanger) Error else TextPrimary
+                    )
+                    if (badgeDot) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF4CAF50))
+                        )
+                    }
+                }
+                Text(text = desc, fontSize = 11.sp, color = TextPlaceholder)
+            }
         }
         Text(
             text = "›",
@@ -1162,16 +1420,22 @@ private fun BodyProfileCard(
     uiState: SettingsViewModel.UiState,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = AppShapes.Card,
-        colors = CardDefaults.cardColors(containerColor = BgCard),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            SectionTitle("身体档案")
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "身体档案",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextSecondary,
+            modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 4.dp)
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = AppShapes.Card,
+            colors = CardDefaults.cardColors(containerColor = BgCard),
+            border = softCardBorder(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
 
             // 性别（单行内联）
             Row(
@@ -1288,6 +1552,7 @@ private fun BodyProfileCard(
                 Text("自动计算推荐值", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
     }
 }
 

@@ -604,7 +604,8 @@ fun BrandBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 shape = AppShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = BgCard),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
+                border = softCardBorder(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Box(modifier = Modifier.padding(12.dp)) {
                     UpdateActionPanel(updateManager = updateManager)
@@ -631,7 +632,8 @@ fun BrandBottomSheet(
                     },
                 shape = AppShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = BgCard),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
+                border = softCardBorder(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Row(
                     modifier = Modifier

@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.WbTwilight
 import com.example.nutrition.ui.theme.AppShapes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,14 +42,15 @@ import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
 import com.example.nutrition.ui.motion.NumericTicker
 import com.example.nutrition.ui.theme.BgCard
+import com.example.nutrition.ui.theme.BgMain
+import com.example.nutrition.ui.theme.Info
 import com.example.nutrition.ui.theme.Primary
 import com.example.nutrition.ui.theme.TextPlaceholder
 import com.example.nutrition.ui.theme.TextPrimary
+import com.example.nutrition.ui.theme.Warning
 
 /**
- * 餐次卡片组件 —— 对应小程序 meal-card 组件
- *
- * 显示餐次名称/emoji 图标/热量/记录数/占日百分比
+ * 餐次行组件 —— 展示统一圆角矢量图标徽章、餐次名称、记录数、热量与占日百分比。
  * 点击时 HapticFeedback 轻触反馈 + 缩放动画
  *
  * @param mealKey 餐次枚举
@@ -88,12 +94,13 @@ fun MealCard(
         0
     }
 
-    // 餐次图标背景色
-    val iconBgColor = when (mealKey) {
-        MealKey.BREAKFAST -> Color(0xFFFF9800).copy(alpha = 0.15f)
-        MealKey.LUNCH     -> Color(0xFF4CAF50).copy(alpha = 0.15f)
-        MealKey.DINNER    -> Color(0xFF2196F3).copy(alpha = 0.15f)
-        MealKey.SNACK     -> Color(0xFF9C27B0).copy(alpha = 0.15f)
+    // 餐次矢量图标与色调（与设置页 TintedIconBadge 保持同一图标语法）
+    val isDark = BgMain.luminance() < 0.5f
+    val (mealIcon, mealTint) = when (mealKey) {
+        MealKey.BREAKFAST -> Icons.Rounded.WbTwilight to Warning
+        MealKey.LUNCH     -> Icons.Rounded.Restaurant to Primary
+        MealKey.DINNER    -> Icons.Rounded.NightsStay to Info
+        MealKey.SNACK     -> Icons.Rounded.LocalCafe to (if (isDark) Color(0xFFC5A8F0) else Color(0xFF8E6CC7))
     }
 
     Row(
@@ -112,32 +119,25 @@ fun MealCard(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick(mealKey)
             }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 左侧：图标 + 信息
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 餐次 emoji 图标
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                    }
-                    .clip(CircleShape)
-                    .background(iconBgColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = mealKey.emoji,
-                    fontSize = 15.sp
-                )
-            }
+            TintedIconBadge(
+                icon = mealIcon,
+                tint = mealTint,
+                size = 30.dp,
+                iconSize = 17.dp,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+            )
 
             // 餐次信息
             Column {
@@ -184,6 +184,7 @@ fun MealCard(
                             text = "${percent}%",
                             fontSize = 10.sp,
                             color = TextPlaceholder,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
                             modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                         )
                     }

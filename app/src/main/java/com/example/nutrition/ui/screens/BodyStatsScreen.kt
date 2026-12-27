@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.nutrition.ui.components.NutritionField
+import com.example.nutrition.ui.components.softCardBorder
 import com.example.nutrition.ui.motion.LocalReducedMotion
 import com.example.nutrition.ui.motion.MotionTokens
 import com.example.nutrition.ui.motion.errorShake
@@ -128,7 +129,8 @@ fun BodyStatsScreen(
                         .padding(bottom = 8.dp),
                     shape = AppShapes.Card,
                     colors = CardDefaults.cardColors(containerColor = BgCard),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    border = softCardBorder(),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Box(modifier = Modifier.padding(10.dp)) {
                         WeightLineChart(records = uiState.records)
@@ -147,10 +149,10 @@ fun BodyStatsScreen(
             if (uiState.records.isNotEmpty()) {
                 Text(
                     text = "历史记录",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     color = TextSecondary,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 4.dp)
                 )
                 Column(
                     modifier = Modifier.animateContentSize(MotionTokens.fluidIntSize(reducedMotion)),
@@ -202,8 +204,8 @@ private fun BodyRecordFormCard(
         modifier = modifier.fillMaxWidth(),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        border = if (uiState.editing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = if (uiState.editing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.55f)) else softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
@@ -316,8 +318,8 @@ private fun BodyRecordItem(
             .clickable(interactionSource = itemInteraction, indication = null, onClick = onEdit),
         shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = BgCard),
-        border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = if (isEditing) BorderStroke(1.2.dp, Primary.copy(alpha = 0.65f)) else softCardBorder(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
